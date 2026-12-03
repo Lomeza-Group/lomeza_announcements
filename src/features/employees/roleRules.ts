@@ -1,4 +1,8 @@
-import { hasAnyRole, hasRole } from '../../utils/roles'
+import {
+  hasAnyRole,
+  hasPrivilegedNoticeboardConflict,
+  hasRole,
+} from '../../utils/roles'
 import type { EmployeeRecord, RoleAssignmentRules } from './employeeTypes'
 import { ROLE_CODES } from './roleDefinitions'
 
@@ -25,6 +29,10 @@ export function validateRoleSelection(
 
   if (uniqueRoles.length === 0) {
     return 'Select at least one role.'
+  }
+
+  if (hasPrivilegedNoticeboardConflict(uniqueRoles)) {
+    return 'Noticeboard accounts cannot be combined with publisher or administration roles.'
   }
 
   if (!actor || !hasAnyRole(actor, ['administrator', 'super_administrator'])) {

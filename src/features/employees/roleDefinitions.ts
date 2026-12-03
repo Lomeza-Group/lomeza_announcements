@@ -24,6 +24,14 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     created_at: '2026-01-01T00:00:00.000Z',
   },
   {
+    id: 'role-noticeboard',
+    code: 'noticeboard',
+    name: 'Noticeboard',
+    description:
+      'Read-only display access to the Digital Noticeboard for the assigned location.',
+    created_at: '2026-01-01T00:00:00.000Z',
+  },
+  {
     id: 'role-administrator',
     code: 'administrator',
     name: 'Administrator',

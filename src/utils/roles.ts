@@ -29,3 +29,16 @@ export function canAccessEmployeeOverview(employee: EmployeeProfile): boolean {
     !hasRole(employee, 'super_administrator')
   )
 }
+
+export function isNoticeboardAccount(employee: EmployeeProfile): boolean {
+  return hasRole(employee, 'noticeboard')
+}
+
+export function hasPrivilegedNoticeboardConflict(roles: string[]): boolean {
+  return (
+    roles.includes('noticeboard') &&
+    roles.some((role) =>
+      ['publisher', 'administrator', 'super_administrator'].includes(role),
+    )
+  )
+}

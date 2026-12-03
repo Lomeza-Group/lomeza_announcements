@@ -45,4 +45,15 @@ export const demoEmployees: DemoEmployee[] = [
     locationName: 'Kalagadi',
     roleLabel: 'Employee',
   },
+  {
+    id: 'demo-noticeboard',
+    employee_number: 'LMS-1005',
+    full_name: 'Digital Noticeboard',
+    company_email: 'noticeboard@lomeza.co.za',
+    location_id: 'time-square-office',
+    is_active: true,
+    roles: ['noticeboard'],
+    locationName: 'Time Square Office',
+    roleLabel: 'Noticeboard',
+  },
 ]

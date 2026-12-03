@@ -9,6 +9,7 @@ import {
   Loader2,
   LockKeyhole,
   Mail,
+  MonitorPlay,
   ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
@@ -38,7 +39,7 @@ function validateLogin(email: string, password: string): LoginErrors {
   return errors
 }
 
-export function Login() {
+export function Login({ notice }: { notice?: string }) {
   const { login, authError } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -124,6 +125,13 @@ export function Login() {
             <h2>Sign in</h2>
             <p>Use your official Lomeza company email and password.</p>
           </header>
+
+          {notice && (
+            <div className="alert alert-info" role="status">
+              <MonitorPlay aria-hidden="true" />
+              <span>{notice}</span>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate>
             {errorMessage && (

@@ -7,6 +7,7 @@ import {
   LockKeyhole,
   Mail,
   MapPin,
+  MonitorPlay,
   ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
@@ -26,7 +27,7 @@ function getInitials(fullName: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
-export function DemoLogin() {
+export function DemoLogin({ notice }: { notice?: string }) {
   const { demoEmployees = [], demoSignIn } = useAuth()
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -79,6 +80,13 @@ export function DemoLogin() {
             <p>Select your profile to continue to the Communication Platform.</p>
           </header>
 
+          {notice && (
+            <div className="alert alert-info" role="status">
+              <MonitorPlay aria-hidden="true" />
+              <span>{notice}</span>
+            </div>
+          )}
+
           <div
             className="demo-employee-list"
             role="radiogroup"
@@ -86,6 +94,7 @@ export function DemoLogin() {
           >
             {demoEmployees.map((employee) => {
               const selected = selectedEmployee?.id === employee.id
+              const isNoticeboard = employee.roles.includes('noticeboard')
 
               return (
                 <button
@@ -94,12 +103,21 @@ export function DemoLogin() {
                   role="radio"
                   aria-checked={selected}
                   className={`demo-employee-card${
-                    selected ? ' is-selected' : ''
-                  }`}
+                    isNoticeboard ? ' is-noticeboard' : ''
+                  }${selected ? ' is-selected' : ''}`}
                   onClick={() => setSelectedId(employee.id)}
                 >
-                  <span className="demo-employee-avatar" aria-hidden="true">
-                    {getInitials(employee.full_name)}
+                  <span
+                    className={`demo-employee-avatar${
+                      isNoticeboard ? ' is-noticeboard' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isNoticeboard ? (
+                      <MonitorPlay />
+                    ) : (
+                      getInitials(employee.full_name)
+                    )}
                   </span>
 
                   <span className="demo-employee-info">
@@ -110,11 +128,21 @@ export function DemoLogin() {
                       <Mail aria-hidden="true" />
                       {employee.company_email}
                     </span>
+                    {isNoticeboard && (
+                      <span className="demo-employee-meta is-noticeboard">
+                        <MonitorPlay aria-hidden="true" />
+                        Opens the Digital Noticeboard
+                      </span>
+                    )}
                   </span>
 
                   <span className="demo-employee-badges">
                     <span className="demo-badge demo-badge-role">
-                      <ShieldCheck aria-hidden="true" />
+                      {isNoticeboard ? (
+                        <MonitorPlay aria-hidden="true" />
+                      ) : (
+                        <ShieldCheck aria-hidden="true" />
+                      )}
                       {employee.roleLabel}
                     </span>
                     <span className="demo-badge demo-badge-location">

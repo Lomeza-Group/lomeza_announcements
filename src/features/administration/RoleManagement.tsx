@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   Crown,
   Megaphone,
+  MonitorPlay,
   Search,
   ShieldCheck,
   ShieldX,
@@ -24,6 +25,8 @@ function roleIcon(code: string): LucideIcon {
   switch (code) {
     case 'publisher':
       return Megaphone
+    case 'noticeboard':
+      return MonitorPlay
     case 'administrator':
       return ShieldCheck
     case 'super_administrator':
