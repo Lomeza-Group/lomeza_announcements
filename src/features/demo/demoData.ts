@@ -4,8 +4,8 @@ export const demoEmployees: DemoEmployee[] = [
   {
     id: 'demo-super-admin',
     employee_number: 'LMS-1001',
-    full_name: 'Joohyeon Stemmer',
-    company_email: 'joohyeon.stemmer@lomeza.co.za',
+    full_name: 'Admin',
+    company_email: 'admin@lomeza.co.za',
     location_id: 'time-square-office',
     is_active: true,
     roles: ['super_administrator'],
@@ -37,8 +37,8 @@ export const demoEmployees: DemoEmployee[] = [
   {
     id: 'demo-employee-kalagadi',
     employee_number: 'LMS-1004',
-    full_name: 'Naledi Mokoena',
-    company_email: 'naledi.mokoena@lomeza.co.za',
+    full_name: 'Employee',
+    company_email: 'employee.kalagadi@lomeza.co.za',
     location_id: 'kalagadi',
     is_active: true,
     roles: ['employee'],

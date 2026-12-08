@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import {
-  AlertCircle,
   CalendarDays,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   MapPin,
@@ -10,11 +8,7 @@ import {
   User,
 } from 'lucide-react'
 import type { EmployeeProfile } from '../../types/auth'
-import {
-  formatDate,
-  formatDateTime,
-  getExcerpt,
-} from '../../utils/format'
+import { formatDate, getExcerpt } from '../../utils/format'
 import { useLocations } from '../locations/locationsContext'
 import { AnnouncementCover } from './AnnouncementCover'
 import { AttachmentPreview } from './AttachmentPreview'
@@ -156,46 +150,22 @@ export function AnnouncementCard({
         </div>
       )}
 
-      {(requiresAcknowledgement || expandable) && (
+      {expandable && (
         <div className="announcement-footer">
-          <div className="announcement-footer-left">
-            {requiresAcknowledgement &&
-              (acknowledged ? (
-                <>
-                  <span className="ack-indicator is-acknowledged">
-                    <CheckCircle2 aria-hidden="true" />
-                    Acknowledged
-                  </span>
-                  {ackRecord && (
-                    <span className="ack-date">
-                      {formatDateTime(ackRecord.first_opened_at)}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="ack-indicator is-pending">
-                  <AlertCircle aria-hidden="true" />
-                  Acknowledgement required
-                </span>
-              ))}
-          </div>
-
-          {expandable && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={toggleExpanded}
-              aria-expanded={isExpanded}
-              aria-controls={isExpanded ? panelId : undefined}
-            >
-              {isExpanded ? 'See Less' : 'See More'}
-              {isExpanded ? (
-                <ChevronUp aria-hidden="true" />
-              ) : (
-                <ChevronDown aria-hidden="true" />
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={toggleExpanded}
+            aria-expanded={isExpanded}
+            aria-controls={isExpanded ? panelId : undefined}
+          >
+            {isExpanded ? 'See Less' : 'See More'}
+            {isExpanded ? (
+              <ChevronUp aria-hidden="true" />
+            ) : (
+              <ChevronDown aria-hidden="true" />
+            )}
+          </button>
         </div>
       )}
     </article>
