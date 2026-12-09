@@ -9,9 +9,10 @@ import {
   MapPin,
   MonitorPlay,
   ShieldCheck,
+  Users,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
-import { BrandLockup } from './Brand'
+import logoUrl from '../../assets/lomeza-logo.png'
 
 function getInitials(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean)
@@ -41,43 +42,41 @@ export function DemoLogin({ notice }: { notice?: string }) {
   }
 
   return (
-    <div className="auth-shell">
-      <aside className="auth-brand-panel">
-        <BrandLockup />
+    <div className="login-shell">
+      <header className="login-topbar">
+        <img
+          className="login-logo"
+          src={logoUrl}
+          alt="Lomeza Group"
+          width={720}
+          height={326}
+        />
+        <span className="login-secure">
+          <LockKeyhole aria-hidden="true" />
+          Secure company sign-in
+        </span>
+      </header>
 
-        <div className="brand-panel-content">
-          <p className="eyebrow">Lomeza Mining Services</p>
-          <h1>Welcome to Lomeza</h1>
-          <p className="brand-lead">
-            Sign in to access company announcements and updates.
-          </p>
-          <ul className="brand-points">
-            <li>
-              <ShieldCheck aria-hidden="true" />
-              Role-based access for every site and team
-            </li>
-            <li>
-              <LockKeyhole aria-hidden="true" />
-              Secure company sign-in
-            </li>
-            <li>
-              <Building2 aria-hidden="true" />
-              Built for the Lomeza workforce
-            </li>
-          </ul>
-        </div>
+      <main className="login-main">
+        <section className="login-hero">
+          <p className="login-hero-eyebrow">Lomeza Mining Services</p>
+          <h1>Welcome back</h1>
+          <p>Sign in to access company announcements and updates.</p>
+        </section>
 
-        <p className="brand-footnote">
-          Lomeza Mining Services · Internal use only
-        </p>
-      </aside>
-
-      <main className="auth-form-panel">
-        <div className="auth-card auth-card-wide">
-          <header className="auth-card-header">
-            <p className="eyebrow">Employee access</p>
-            <h2>Employee sign in</h2>
-            <p>Select your profile to continue to the Communication Platform.</p>
+        <div className="auth-card auth-card-wide login-card">
+          <header className="login-card-header">
+            <span className="login-card-icon" aria-hidden="true">
+              <Users />
+            </span>
+            <div>
+              <h2>Employee sign in</h2>
+              <p>Select your profile to continue to the Communication Platform.</p>
+            </div>
+            <span className="login-count">
+              {demoEmployees.length}{' '}
+              {demoEmployees.length === 1 ? 'profile' : 'profiles'}
+            </span>
           </header>
 
           {notice && (
@@ -166,12 +165,51 @@ export function DemoLogin({ notice }: { notice?: string }) {
               onClick={handleEnter}
               disabled={!selectedEmployee}
             >
-              Sign In
+              {selectedEmployee
+                ? `Continue as ${selectedEmployee.full_name.split(' ')[0]}`
+                : 'Sign In'}
               <ArrowRight aria-hidden="true" />
             </button>
+            {!selectedEmployee && (
+              <p className="login-hint">Choose a profile above to continue</p>
+            )}
           </div>
         </div>
+
+        <ul className="login-features">
+          <li>
+            <span aria-hidden="true">
+              <ShieldCheck />
+            </span>
+            <div>
+              <strong>Role-based access</strong>
+              <small>Tailored to every site and team</small>
+            </div>
+          </li>
+          <li>
+            <span aria-hidden="true">
+              <LockKeyhole />
+            </span>
+            <div>
+              <strong>Secure sign-in</strong>
+              <small>Protected company access</small>
+            </div>
+          </li>
+          <li>
+            <span aria-hidden="true">
+              <Building2 />
+            </span>
+            <div>
+              <strong>Built for Lomeza</strong>
+              <small>Made for our workforce</small>
+            </div>
+          </li>
+        </ul>
       </main>
+
+      <footer className="login-footer">
+        Lomeza Mining Services · Internal use only
+      </footer>
     </div>
   )
 }
