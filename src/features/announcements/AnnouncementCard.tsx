@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import {
   CalendarDays,
   ChevronDown,
@@ -43,12 +44,7 @@ export function AnnouncementCard({
   const hasCover = Boolean(announcement.coverImagePreviewUrl)
   const panelId = `announcement-panel-${announcement.id}`
 
-  const toggleExpanded = () => {
-    if (isExpanded) {
-      setIsExpanded(false)
-      return
-    }
-
+  const openAnnouncement = () => {
     setIsExpanded(true)
 
     if (!requiresAcknowledgement || acknowledged) {
@@ -61,6 +57,40 @@ export function AnnouncementCard({
       setAckError(result.error)
     } else {
       setAckError(null)
+    }
+  }
+
+  const toggleExpanded = () => {
+    if (isExpanded) {
+      setIsExpanded(false)
+      return
+    }
+
+    openAnnouncement()
+  }
+
+  const handleCardClick = (event: MouseEvent<HTMLElement>) => {
+    if (!expandable || isExpanded) {
+      return
+    }
+
+    const target = event.target as HTMLElement
+
+    if (target.closest('button, a, input, select, textarea, label')) {
+      return
+    }
+
+    openAnnouncement()
+  }
+
+  const handleCardKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!expandable || isExpanded || event.target !== event.currentTarget) {
+      return
+    }
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      openAnnouncement()
     }
   }
 
@@ -78,7 +108,15 @@ export function AnnouncementCard({
     <article
       className={`announcement-card${
         announcement.priority === 'urgent' ? ' is-urgent' : ''
-      }${isExpanded ? ' is-expanded' : ''}${hasCover ? ' has-cover' : ''}`}
+      }${isExpanded ? ' is-expanded' : ''}${hasCover ? ' has-cover' : ''}${
+        expandable ? ' is-clickable' : ''
+      }`}
+      role={expandable ? 'button' : undefined}
+      tabIndex={expandable ? 0 : undefined}
+      aria-expanded={expandable ? isExpanded : undefined}
+      aria-controls={expandable && isExpanded ? panelId : undefined}
+      onClick={expandable ? handleCardClick : undefined}
+      onKeyDown={expandable ? handleCardKeyDown : undefined}
     >
       {hasCover && (
         <AnnouncementCover

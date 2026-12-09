@@ -1986,6 +1986,27 @@ a {
   box-shadow: var(--shadow-soft);
 }
 
+.announcement-card.is-clickable {
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.announcement-card.is-clickable:hover {
+  border-color: #cbd5e1;
+  box-shadow: var(--shadow-card);
+}
+
+.announcement-card.is-clickable:hover .announcement-title {
+  color: var(--navy-700);
+}
+
+.announcement-card.is-clickable:active {
+  transform: translateY(1px);
+}
+
 .announcement-card.is-urgent {
   border-left: 4px solid var(--error);
 }
@@ -2092,7 +2113,7 @@ a {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0.75rem;
   padding-top: 0.9rem;
   border-top: 1px solid var(--border);

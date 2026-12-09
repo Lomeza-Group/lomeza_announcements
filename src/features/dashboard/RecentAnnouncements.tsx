@@ -38,6 +38,7 @@ export function RecentAnnouncements({
               key={announcement.id}
               announcement={announcement}
               employee={employee}
+              expandable
             />
           ))}
         </div>
