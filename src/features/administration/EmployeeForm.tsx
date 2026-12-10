@@ -2,7 +2,11 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { X } from 'lucide-react'
 import type { LocationRecord } from '../locations/locationTypes'
-import type { EmployeeInput, EmployeeRecord } from '../employees/employeeTypes'
+import type {
+  EmployeeInput,
+  EmployeeRecord,
+  RoleUpdateResult,
+} from '../employees/employeeTypes'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -16,7 +20,7 @@ interface EmployeeFormProps {
   editingEmployee?: EmployeeRecord | null
   existingEmployees: EmployeeRecord[]
   locations: LocationRecord[]
-  onSubmit: (input: EmployeeInput) => void
+  onSubmit: (input: EmployeeInput) => Promise<RoleUpdateResult>
   onCancel: () => void
 }
 
@@ -28,14 +32,16 @@ export function EmployeeForm({
   onCancel,
 }: EmployeeFormProps) {
   const [fullName, setFullName] = useState(editingEmployee?.full_name ?? '')
-  const [email, setEmail] = useState(editingEmployee?.company_email ?? '')
+  const email = editingEmployee?.company_email ?? ''
   const [locationId, setLocationId] = useState(
     editingEmployee?.location_id ?? locations[0]?.id ?? '',
   )
   const [isActive, setIsActive] = useState(editingEmployee?.is_active ?? true)
   const [errors, setErrors] = useState<EmployeeFormErrors>({})
+  const [isSaving, setIsSaving] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     const trimmedName = fullName.trim()
@@ -82,7 +88,10 @@ export function EmployeeForm({
       return
     }
 
-    onSubmit({
+    setIsSaving(true)
+    setSubmitError(null)
+
+    const result = await onSubmit({
       full_name: trimmedName,
       employee_number: editingEmployee?.employee_number ?? null,
       company_email: trimmedEmail,
@@ -91,6 +100,11 @@ export function EmployeeForm({
       is_active: isActive,
       roles: editingEmployee?.roles ?? ['employee'],
     })
+
+    if (!result.success) {
+      setSubmitError(result.error ?? 'Unable to update the employee.')
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -139,13 +153,13 @@ export function EmployeeForm({
               type="email"
               className="editor-input"
               value={email}
-              onChange={(event) => {
-                setEmail(event.target.value)
-                setErrors((current) => ({ ...current, email: undefined }))
-              }}
+              readOnly
               placeholder="name@lomeza.co.za"
               spellCheck={false}
             />
+            <p className="auth-help">
+              The login email can only be changed through account management.
+            </p>
             {errors.email && <p className="field-error">{errors.email}</p>}
           </div>
 
@@ -187,11 +201,26 @@ export function EmployeeForm({
             </span>
           </label>
 
+          {submitError && (
+            <div className="alert alert-error" role="alert">
+              {submitError}
+            </div>
+          )}
+
           <div className="editor-actions">
-            <button type="submit" className="btn btn-primary">
-              Save employee
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isSaving}
+            >
+              {isSaving ? 'Saving...' : 'Save employee'}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={onCancel}
+              disabled={isSaving}
+            >
               Cancel
             </button>
           </div>

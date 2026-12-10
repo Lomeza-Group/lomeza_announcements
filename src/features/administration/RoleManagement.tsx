@@ -104,12 +104,14 @@ export function RoleManagement({
     )
     .sort((a, b) => a.full_name.localeCompare(b.full_name))
 
-  const handleSaveRoles = (codes: string[]): RoleUpdateResult => {
+  const handleSaveRoles = async (
+    codes: string[],
+  ): Promise<RoleUpdateResult> => {
     if (!assigning) {
       return { success: false, error: 'No employee selected.' }
     }
 
-    const result = updateEmployeeRoles(assigning.id, codes)
+    const result = await updateEmployeeRoles(assigning.id, codes)
 
     if (result.success) {
       setNotice(`${assigning.full_name}'s roles have been updated.`)

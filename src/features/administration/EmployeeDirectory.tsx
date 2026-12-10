@@ -16,10 +16,20 @@ import { canAccessAdministration } from '../../utils/roles'
 import { useLocations } from '../locations/locationsContext'
 import { StatCard } from '../dashboard/StatCard'
 import { useEmployees } from '../employees/employeesContext'
-import type { EmployeeInput, EmployeeRecord } from '../employees/employeeTypes'
+import type {
+  EmployeeInput,
+  EmployeeRecord,
+  RoleUpdateResult,
+} from '../employees/employeeTypes'
+import { CreateUserForm } from './CreateUserForm'
 import { EmployeeForm } from './EmployeeForm'
 
 type StatusFilter = 'all' | 'active' | 'inactive'
+
+interface Notice {
+  type: 'success' | 'error'
+  message: string
+}
 
 const STATUS_FILTERS: StatusFilter[] = ['all', 'active', 'inactive']
 
@@ -28,18 +38,16 @@ export function EmployeeDirectory({
 }: {
   employee: EmployeeProfile
 }) {
-  const { employees, addEmployee, updateEmployee, setEmployeeActive } =
-    useEmployees()
+  const { employees, updateEmployee, setEmployeeActive } = useEmployees()
   const { locations, getLocationName } = useLocations()
 
   const [query, setQuery] = useState('')
   const [locationFilter, setLocationFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [formState, setFormState] = useState<EmployeeRecord | 'new' | null>(
-    null,
-  )
+  const [formState, setFormState] = useState<EmployeeRecord | null>(null)
+  const [creatingUser, setCreatingUser] = useState(false)
   const [deactivating, setDeactivating] = useState<EmployeeRecord | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
 
   if (!canAccessAdministration(employee)) {
     return (
@@ -63,22 +71,24 @@ export function EmployeeDirectory({
   )
 
   const formLocations = (() => {
-    const activeLocations = locations.filter((location) => location.is_active)
-    const options = activeLocations.length > 0 ? activeLocations : locations
+    const assignableLocations = locations.filter(
+      (location) => location.is_active && location.is_assignable,
+    )
+    const options =
+      assignableLocations.length > 0
+        ? assignableLocations
+        : locations.filter((location) => location.is_active)
+    const currentLocation = formState
+      ? locations.find((location) => location.id === formState.location_id)
+      : null
 
-    if (formState && formState !== 'new') {
-      const currentLocation = locations.find(
-        (location) => location.id === formState.location_id,
+    if (
+      currentLocation &&
+      !options.some((location) => location.id === currentLocation.id)
+    ) {
+      return [...options, currentLocation].sort((a, b) =>
+        a.name.localeCompare(b.name),
       )
-
-      if (
-        currentLocation &&
-        !options.some((location) => location.id === currentLocation.id)
-      ) {
-        return [...options, currentLocation].sort((a, b) =>
-          a.name.localeCompare(b.name),
-        )
-      }
     }
 
     return [...options].sort((a, b) => a.name.localeCompare(b.name))
@@ -106,31 +116,61 @@ export function EmployeeDirectory({
     )
     .sort((a, b) => a.full_name.localeCompare(b.full_name))
 
-  const handleFormSubmit = (input: EmployeeInput) => {
-    if (formState && formState !== 'new') {
-      updateEmployee(formState.id, input)
-      setNotice(`${input.full_name} has been updated.`)
-    } else {
-      addEmployee(input)
-      setNotice(`${input.full_name} has been added.`)
+  const handleFormSubmit = async (
+    input: EmployeeInput,
+  ): Promise<RoleUpdateResult> => {
+    if (!formState) {
+      return { success: false, error: 'No employee selected.' }
     }
 
-    setFormState(null)
+    const result = await updateEmployee(formState.id, input)
+
+    if (result.success) {
+      setNotice({
+        type: 'success',
+        message: `${input.full_name} has been updated.`,
+      })
+      setFormState(null)
+    }
+
+    return result
   }
 
-  const confirmDeactivate = () => {
+  const confirmDeactivate = async () => {
     if (!deactivating) {
       return
     }
 
-    setEmployeeActive(deactivating.id, false)
-    setNotice(`${deactivating.full_name} has been deactivated.`)
-    setDeactivating(null)
+    const result = await setEmployeeActive(deactivating.id, false)
+
+    if (result.success) {
+      setNotice({
+        type: 'success',
+        message: `${deactivating.full_name} has been deactivated.`,
+      })
+      setDeactivating(null)
+    } else {
+      setNotice({
+        type: 'error',
+        message: result.error ?? 'Unable to deactivate employee.',
+      })
+    }
   }
 
-  const reactivate = (record: EmployeeRecord) => {
-    setEmployeeActive(record.id, true)
-    setNotice(`${record.full_name} has been activated.`)
+  const reactivate = async (record: EmployeeRecord) => {
+    const result = await setEmployeeActive(record.id, true)
+
+    setNotice(
+      result.success
+        ? {
+            type: 'success',
+            message: `${record.full_name} has been activated.`,
+          }
+        : {
+            type: 'error',
+            message: result.error ?? 'Unable to activate employee.',
+          },
+    )
   }
 
   return (
@@ -143,16 +183,21 @@ export function EmployeeDirectory({
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => setFormState('new')}
+          onClick={() => setCreatingUser(true)}
         >
           <Plus aria-hidden="true" />
-          Add Employee
+          Create User
         </button>
       </div>
 
       {notice && (
-        <div className="alert alert-success" role="status">
-          {notice}
+        <div
+          className={`alert ${
+            notice.type === 'success' ? 'alert-success' : 'alert-error'
+          }`}
+          role="status"
+        >
+          {notice.message}
         </div>
       )}
 
@@ -291,7 +336,7 @@ export function EmployeeDirectory({
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          onClick={() => reactivate(record)}
+                          onClick={() => void reactivate(record)}
                         >
                           <UserCheck aria-hidden="true" />
                           Reactivate
@@ -314,12 +359,16 @@ export function EmployeeDirectory({
 
       {formState && (
         <EmployeeForm
-          editingEmployee={formState === 'new' ? null : formState}
+          editingEmployee={formState}
           existingEmployees={employees}
           locations={formLocations}
           onSubmit={handleFormSubmit}
           onCancel={() => setFormState(null)}
         />
+      )}
+
+      {creatingUser && (
+        <CreateUserForm onCancel={() => setCreatingUser(false)} />
       )}
 
       {deactivating && (
@@ -347,7 +396,7 @@ export function EmployeeDirectory({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={confirmDeactivate}
+                onClick={() => void confirmDeactivate()}
               >
                 Deactivate
               </button>

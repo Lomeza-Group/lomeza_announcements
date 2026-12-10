@@ -10,14 +10,21 @@ import type { RoleDefinition } from './roleDefinitions'
 export interface EmployeesContextValue {
   employees: EmployeeRecord[]
   roleDefinitions: RoleDefinition[]
+  reloadEmployees: () => Promise<void>
   addEmployee: (input: EmployeeInput) => EmployeeRecord
-  updateEmployee: (id: string, input: EmployeeInput) => void
-  setEmployeeActive: (id: string, isActive: boolean) => void
+  updateEmployee: (
+    id: string,
+    input: EmployeeInput,
+  ) => Promise<RoleUpdateResult>
+  setEmployeeActive: (
+    id: string,
+    isActive: boolean,
+  ) => Promise<RoleUpdateResult>
   getEmployeeById: (id: string) => EmployeeRecord | undefined
   updateEmployeeRoles: (
     targetId: string,
     roles: string[],
-  ) => RoleUpdateResult
+  ) => Promise<RoleUpdateResult>
   validateRoleSelection: (
     targetId: string,
     roles: string[],

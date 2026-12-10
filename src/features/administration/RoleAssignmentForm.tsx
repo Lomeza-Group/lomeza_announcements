@@ -13,7 +13,7 @@ interface RoleAssignmentFormProps {
   roles: RoleDefinition[]
   rules: RoleAssignmentRules
   validate: (codes: string[]) => string | null
-  onSave: (codes: string[]) => RoleUpdateResult
+  onSave: (codes: string[]) => Promise<RoleUpdateResult>
   onCancel: () => void
 }
 
@@ -28,6 +28,7 @@ export function RoleAssignmentForm({
   const [selected, setSelected] = useState<string[]>(employee.roles)
   const [confirming, setConfirming] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   const validationError = rules.canModify ? validate(selected) : null
   const removedRoles = employee.roles.filter(
@@ -47,19 +48,23 @@ export function RoleAssignmentForm({
     setFormError(null)
   }
 
-  const commit = () => {
-    const result = onSave(selected)
+  const commit = async () => {
+    setIsSaving(true)
+    setFormError(null)
+
+    const result = await onSave(selected)
 
     if (!result.success) {
       setFormError(result.error)
       setConfirming(false)
+      setIsSaving(false)
     }
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    if (validationError) {
+    if (validationError || isSaving) {
       return
     }
 
@@ -68,7 +73,7 @@ export function RoleAssignmentForm({
       return
     }
 
-    commit()
+    void commit()
   }
 
   return (
@@ -142,14 +147,16 @@ export function RoleAssignmentForm({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={commit}
+                onClick={() => void commit()}
+                disabled={isSaving}
               >
-                Confirm changes
+                {isSaving ? 'Saving...' : 'Confirm changes'}
               </button>
               <button
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => setConfirming(false)}
+                disabled={isSaving}
               >
                 Go back
               </button>
@@ -197,9 +204,9 @@ export function RoleAssignmentForm({
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={Boolean(validationError)}
+                disabled={Boolean(validationError) || isSaving}
               >
-                Save changes
+                {isSaving ? 'Saving...' : 'Save changes'}
               </button>
               <button
                 type="button"
