@@ -10,7 +10,7 @@ export const mockEmployees: EmployeeProfile[] = [
     company_email: 'nomvula.dlamini@lomeza.co.za',
     location_id: 'head-office',
     is_active: true,
-    roles: ['administrator'],
+    roles: ['admin'],
     locationName: 'Head Office',
   },
   {
@@ -40,7 +40,7 @@ export const mockEmployees: EmployeeProfile[] = [
     company_email: 'pieter.vandermerwe@lomeza.co.za',
     location_id: 'time-square-office',
     is_active: true,
-    roles: ['administrator'],
+    roles: ['admin'],
     locationName: 'Time Square Office',
   },
   {

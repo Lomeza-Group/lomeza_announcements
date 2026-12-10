@@ -281,7 +281,7 @@ export const mockAnnouncements: AnnouncementSeed[] = [
     reactionsEnabled: false,
     publishedAt: daysAgo(5, 11),
     expiresAt: null,
-    targetLocations: ['kalagadi'],
+    targetLocations: ['kalagadi-underground', 'kalagadi-opencast'],
     author: 'Sipho Mabena',
     read: true,
     updatedAt: daysAgo(5, 11),

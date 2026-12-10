@@ -1,5 +1,7 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { supabase } from '../../lib/supabase'
+import { isDemoModeEnabled } from '../demo/demoMode'
 import { useEmployees } from '../employees/employeesContext'
 import { LocationsContext } from './locationsContext'
 import type { LocationsContextValue } from './locationsContext'
@@ -20,14 +22,74 @@ import {
   normalizeLocationCode,
 } from './locationTypes'
 
+interface LocationRow {
+  id: string
+  name: string
+  code: string
+  parent_id: string | null
+  is_assignable: boolean
+  is_active: boolean
+  created_at: string
+}
+
 function generateLocationId(): string {
   return `loc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 export function LocationsProvider({ children }: { children: ReactNode }) {
   const { employees } = useEmployees()
-  const [locations, setLocations] =
-    useState<LocationRecord[]>(INITIAL_LOCATIONS)
+  const [locations, setLocations] = useState<LocationRecord[]>(() =>
+    isDemoModeEnabled ? INITIAL_LOCATIONS : [],
+  )
+
+  useEffect(() => {
+    if (isDemoModeEnabled) {
+      return
+    }
+
+    let cancelled = false
+
+    async function loadLocations() {
+      const { data, error } = await supabase
+        .from('locations')
+        .select(
+          'id, name, code, parent_id, is_assignable, is_active, created_at',
+        )
+        .order('name')
+        .returns<LocationRow[]>()
+
+      if (cancelled) {
+        return
+      }
+
+      if (error) {
+        console.error('[Lomeza locations] failed to load locations', {
+          message: error.message,
+          code: error.code,
+          details: error.details,
+        })
+        return
+      }
+
+      setLocations(
+        (data ?? []).map((location) => ({
+          id: location.id,
+          name: location.name,
+          code: location.code,
+          parent_id: location.parent_id,
+          is_assignable: location.is_assignable,
+          is_active: location.is_active,
+          created_at: location.created_at,
+        })),
+      )
+    }
+
+    void loadLocations()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const getLocationById = useCallback(
     (id: string) => locations.find((location) => location.id === id),

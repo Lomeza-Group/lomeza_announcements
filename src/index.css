@@ -4842,6 +4842,12 @@ body.noticeboard-mode {
   min-width: 0;
 }
 
+.noticeboard-logo {
+  display: block;
+  width: clamp(140px, 14vh, 190px);
+  height: auto;
+}
+
 .noticeboard-brand-mark {
   display: grid;
   place-items: center;

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  Crown,
   Megaphone,
   MonitorPlay,
   Search,
@@ -27,10 +26,8 @@ function roleIcon(code: string): LucideIcon {
       return Megaphone
     case 'noticeboard':
       return MonitorPlay
-    case 'administrator':
+    case 'admin':
       return ShieldCheck
-    case 'super_administrator':
-      return Crown
     default:
       return User
   }
@@ -42,9 +39,7 @@ function roleTone(
   switch (code) {
     case 'publisher':
       return 'info'
-    case 'administrator':
-      return 'primary'
-    case 'super_administrator':
+    case 'admin':
       return 'warning'
     default:
       return 'success'
@@ -103,7 +98,7 @@ export function RoleManagement({
     .filter(
       (record) =>
         normalized === '' ||
-        `${record.full_name} ${record.employee_number ?? ''} ${record.company_email}`
+        `${record.full_name} ${record.company_email}`
           .toLowerCase()
           .includes(normalized),
     )
@@ -164,7 +159,7 @@ export function RoleManagement({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search by name, number or email"
+            placeholder="Search by name or email"
             aria-label="Search employees"
           />
         </div>

@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useLocations } from '../../features/locations/locationsContext'
 import type { EmployeeProfile } from '../../types/auth'
 import { formatRole, getInitials } from '../../utils/format'
+import { getPrimaryRole } from '../../utils/roles'
 
 export function EmployeeMenu({ employee }: { employee: EmployeeProfile }) {
   const { logout } = useAuth()
@@ -28,9 +29,10 @@ export function EmployeeMenu({ employee }: { employee: EmployeeProfile }) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [open])
 
+  const primaryRole = getPrimaryRole(employee.roles)
   const roleLabel =
     employee.roleLabel ??
-    (employee.roles[0] ? formatRole(employee.roles[0]) : 'Employee')
+    (primaryRole ? formatRole(primaryRole) : 'Employee')
   const location = getLocationName(employee.location_id) ?? employee.locationName
 
   const handleSignOut = async () => {

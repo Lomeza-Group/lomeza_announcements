@@ -105,16 +105,23 @@ export function normalizeNoticeboardPriority(
 export function matchesNoticeboardTarget(
   targetLocationIds: Array<string | null>,
   location: NoticeboardLocation | null,
+  descendantLocationIds: string[] = [],
 ): boolean {
   if (!location) {
     return true
   }
 
+  const acceptedLocationIds = new Set([
+    location.id,
+    ...descendantLocationIds,
+  ])
+
+  if (location.parent_id) {
+    acceptedLocationIds.add(location.parent_id)
+  }
+
   return targetLocationIds.some(
-    (id) =>
-      id === null ||
-      id === location.id ||
-      (location.parent_id !== null && id === location.parent_id),
+    (id) => id === null || (id !== null && acceptedLocationIds.has(id)),
   )
 }
 

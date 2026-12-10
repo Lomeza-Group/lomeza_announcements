@@ -3,6 +3,7 @@ import { mockAnnouncements } from '../announcements/mockAnnouncements'
 import { isDemoModeEnabled } from '../demo/demoMode'
 import {
   ALL_LOCATIONS,
+  collectDescendantIds,
   INITIAL_LOCATIONS,
 } from '../locations/locationTypes'
 import {
@@ -61,7 +62,7 @@ const LOCATION_ERROR =
   'We could not load noticeboard locations. The display will retry automatically.'
 
 function locationNotFoundError(locationParam: string): string {
-  return `The noticeboard location "${locationParam}" was not found. Use a location code such as HO, KAL, SUN, DEV, TMM or PRN.`
+  return `The noticeboard location "${locationParam}" was not found. Use a location code such as HO, KAL, KALU, KALO, SUN, DEV, TMM or PRN.`
 }
 
 interface LocationCandidate {
@@ -120,6 +121,10 @@ function loadDemoNoticeboard(locationParam: string | null) {
     }
   }
 
+  const descendantLocationIds = configuredLocation
+    ? collectDescendantIds(INITIAL_LOCATIONS, configuredLocation.id)
+    : []
+
   const now = new Date().getTime()
 
   const announcements = mockAnnouncements
@@ -136,7 +141,11 @@ function loadDemoNoticeboard(locationParam: string | null) {
       ),
     }))
     .filter(({ targetLocationIds }) =>
-      matchesNoticeboardTarget(targetLocationIds, configuredLocation),
+      matchesNoticeboardTarget(
+        targetLocationIds,
+        configuredLocation,
+        descendantLocationIds,
+      ),
     )
     .map(
       ({ announcement, targetLocationIds }): NoticeboardAnnouncement => ({
@@ -209,6 +218,7 @@ export function useNoticeboardData(
       }
 
       let configuredLocation: NoticeboardLocation | null = null
+      let descendantLocationIds: string[] = []
 
       if (!isAllLocations(locationParam) && locationParam) {
         const { data: locationRows, error: locationError } = await supabase
@@ -233,6 +243,10 @@ export function useNoticeboardData(
           code: matchingLocation.code,
           parent_id: matchingLocation.parent_id,
         }
+        descendantLocationIds = collectDescendantIds(
+          locations,
+          matchingLocation.id,
+        )
       }
 
       const { data: announcementRows, error: announcementError } =
@@ -268,6 +282,7 @@ export function useNoticeboardData(
         return matchesNoticeboardTarget(
           targets.map((target) => target.location_id),
           configuredLocation,
+          descendantLocationIds,
         )
       })
 

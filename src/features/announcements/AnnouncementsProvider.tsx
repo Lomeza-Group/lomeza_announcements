@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { EmployeeProfile } from '../../types/auth'
+import { isDemoModeEnabled } from '../demo/demoMode'
 import { useEmployees } from '../employees/employeesContext'
 import { useLocations } from '../locations/locationsContext'
 import { AnnouncementsContext } from './announcementsContext'
@@ -46,16 +47,18 @@ export function AnnouncementsProvider({
   const { isEmployeeTargeted } = useLocations()
 
   const [announcements, setAnnouncements] = useState<Announcement[]>(() =>
-    mockAnnouncements.map((announcement) => ({
-      ...announcement,
-      attachments: [],
-      coverImageFile: null,
-      poll: announcement.poll ?? null,
-    })),
+    isDemoModeEnabled
+      ? mockAnnouncements.map((announcement) => ({
+          ...announcement,
+          attachments: [],
+          coverImageFile: null,
+          poll: announcement.poll ?? null,
+        }))
+      : [],
   )
   const [acknowledgements, setAcknowledgements] = useState<
     AnnouncementAcknowledgement[]
-  >(mockAcknowledgements)
+  >(() => (isDemoModeEnabled ? mockAcknowledgements : []))
 
   const resolveEmployeeLocationId = useCallback(
     (employeeId: string) =>

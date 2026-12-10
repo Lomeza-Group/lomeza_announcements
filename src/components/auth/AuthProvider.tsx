@@ -364,6 +364,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ),
       )
 
+      if (import.meta.env.DEV) {
+        console.info('[Lomeza auth] roles loaded', {
+          userId: authUser.id,
+          employeeId: employeeRow.id,
+          roleIds,
+          roleCodes,
+        })
+      }
+
       setRoleNames(roleNameList)
       setEmployee({ ...profile, roles: roleCodes })
     } catch (error) {

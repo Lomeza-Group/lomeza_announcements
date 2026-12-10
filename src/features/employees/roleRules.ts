@@ -1,5 +1,4 @@
 import {
-  hasAnyRole,
   hasPrivilegedNoticeboardConflict,
   hasRole,
 } from '../../utils/roles'
@@ -32,44 +31,32 @@ export function validateRoleSelection(
   }
 
   if (hasPrivilegedNoticeboardConflict(uniqueRoles)) {
-    return 'Noticeboard accounts cannot be combined with publisher or administration roles.'
+    return 'Noticeboard accounts cannot be combined with publisher or admin roles.'
   }
 
-  if (!actor || !hasAnyRole(actor, ['administrator', 'super_administrator'])) {
+  if (!actor || !hasRole(actor, 'admin')) {
     return 'You do not have permission to manage roles.'
   }
 
-  const actorIsSuper = hasRole(actor, 'super_administrator')
-  const targetIsSuper = hasRole(target, 'super_administrator')
+  const targetIsAdmin = hasRole(target, 'admin')
+  const keepsAdmin = uniqueRoles.includes('admin')
 
-  if (!actorIsSuper && targetIsSuper) {
-    return 'Administrators cannot modify super administrator roles.'
-  }
-
-  if (targetIsSuper && !uniqueRoles.includes('super_administrator')) {
-    const remainingSuperAdministrators = employees.filter(
-      (employee) =>
-        employee.id !== target.id && hasRole(employee, 'super_administrator'),
+  if (targetIsAdmin && !keepsAdmin) {
+    const remainingAdmins = employees.filter(
+      (employee) => employee.id !== target.id && hasRole(employee, 'admin'),
     ).length
 
-    if (remainingSuperAdministrators === 0) {
-      return 'The last super administrator role cannot be removed.'
+    if (remainingAdmins === 0) {
+      return 'The last admin role cannot be removed.'
     }
   }
 
-  if (target.id === currentEmployeeId) {
-    const currentlyAdministrative = hasAnyRole(target, [
-      'administrator',
-      'super_administrator',
-    ])
-    const remainsAdministrative = hasAnyRole(
-      { ...target, roles: uniqueRoles },
-      ['administrator', 'super_administrator'],
-    )
-
-    if (currentlyAdministrative && !remainsAdministrative) {
-      return 'You cannot remove your own administrative access.'
-    }
+  if (
+    target.id === currentEmployeeId &&
+    targetIsAdmin &&
+    !keepsAdmin
+  ) {
+    return 'You cannot remove your own admin access.'
   }
 
   return null
@@ -87,20 +74,10 @@ export function getRoleAssignmentRules(
     return { canModify: false, reason: 'Employee not found.' }
   }
 
-  if (!actor || !hasAnyRole(actor, ['administrator', 'super_administrator'])) {
+  if (!actor || !hasRole(actor, 'admin')) {
     return {
       canModify: false,
       reason: 'You do not have permission to manage roles.',
-    }
-  }
-
-  if (
-    !hasRole(actor, 'super_administrator') &&
-    hasRole(target, 'super_administrator')
-  ) {
-    return {
-      canModify: false,
-      reason: 'Administrators cannot modify super administrator roles.',
     }
   }
 

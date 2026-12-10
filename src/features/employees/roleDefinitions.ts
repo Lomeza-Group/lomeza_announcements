@@ -32,19 +32,11 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     created_at: '2026-01-01T00:00:00.000Z',
   },
   {
-    id: 'role-administrator',
-    code: 'administrator',
-    name: 'Administrator',
+    id: 'role-admin',
+    code: 'admin',
+    name: 'Admin',
     description:
-      'Manage employees, role assignments and announcements across the platform.',
-    created_at: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'role-super-administrator',
-    code: 'super_administrator',
-    name: 'Super Administrator',
-    description:
-      'Full platform access including administration oversight and role management.',
+      'Full platform access including employee, role, location and announcement management.',
     created_at: '2026-01-01T00:00:00.000Z',
   },
 ]

@@ -75,6 +75,24 @@ export const INITIAL_LOCATIONS: LocationRecord[] = [
     created_at: '2026-01-01T00:00:00.000Z',
   },
   {
+    id: 'kalagadi-underground',
+    name: 'Kalagadi Underground',
+    code: 'KALU',
+    parent_id: 'kalagadi',
+    is_assignable: true,
+    is_active: true,
+    created_at: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'kalagadi-opencast',
+    name: 'Kalagadi Opencast',
+    code: 'KALO',
+    parent_id: 'kalagadi',
+    is_assignable: true,
+    is_active: true,
+    created_at: '2026-01-01T00:00:00.000Z',
+  },
+  {
     id: 'sundra',
     name: 'Sundra',
     code: 'SUN',
@@ -90,7 +108,7 @@ export function normalizeLocationCode(code: string): string {
 }
 
 export function collectDescendantIds(
-  locations: LocationRecord[],
+  locations: Array<Pick<LocationRecord, 'id' | 'parent_id'>>,
   id: string,
 ): string[] {
   const result: string[] = []

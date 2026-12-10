@@ -12,8 +12,8 @@ import {
   Pause,
   Play,
   RotateCw,
-  ShieldCheck,
 } from 'lucide-react'
+import lomezaLogo from '../../assets/lomeza-logo.png'
 import { useAuth } from '../../hooks/useAuth'
 import {
   formatNoticeboardHeaderDate,
@@ -258,15 +258,11 @@ export function Noticeboard({
     <div className="noticeboard-screen">
       <header className="noticeboard-header">
         <div className="noticeboard-brand">
-          <div className="noticeboard-brand-mark" aria-hidden="true">
-            <ShieldCheck size={40} strokeWidth={1.6} />
-          </div>
-          <div className="noticeboard-brand-text">
-            <span className="noticeboard-brand-name">LOMEZA</span>
-            <span className="noticeboard-brand-subtitle">
-              Mining Services
-            </span>
-          </div>
+          <img
+            className="noticeboard-logo"
+            src={lomezaLogo}
+            alt="Lomeza Group"
+          />
         </div>
 
         <div className="noticeboard-heading">

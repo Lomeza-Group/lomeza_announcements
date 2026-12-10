@@ -33,9 +33,7 @@ export function RoleAssignmentForm({
   const removedRoles = employee.roles.filter(
     (code) => !selected.includes(code),
   )
-  const removesSensitive =
-    removedRoles.includes('administrator') ||
-    removedRoles.includes('super_administrator')
+  const removesSensitive = removedRoles.includes('admin')
 
   const roleName = (code: string) =>
     roles.find((role) => role.code === code)?.name ?? code

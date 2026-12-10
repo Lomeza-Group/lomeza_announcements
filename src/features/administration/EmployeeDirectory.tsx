@@ -30,7 +30,7 @@ export function EmployeeDirectory({
 }) {
   const { employees, addEmployee, updateEmployee, setEmployeeActive } =
     useEmployees()
-  const { locations, getAssignableLocations, getLocationName } = useLocations()
+  const { locations, getLocationName } = useLocations()
 
   const [query, setQuery] = useState('')
   const [locationFilter, setLocationFilter] = useState('All')
@@ -58,12 +58,14 @@ export function EmployeeDirectory({
     employees.map((record) => record.location_id).filter(Boolean),
   ).size
 
-  const assignableLocations = getAssignableLocations()
   const locationFilterOptions = [...locations].sort((a, b) =>
     a.name.localeCompare(b.name),
   )
 
   const formLocations = (() => {
+    const activeLocations = locations.filter((location) => location.is_active)
+    const options = activeLocations.length > 0 ? activeLocations : locations
+
     if (formState && formState !== 'new') {
       const currentLocation = locations.find(
         (location) => location.id === formState.location_id,
@@ -71,15 +73,15 @@ export function EmployeeDirectory({
 
       if (
         currentLocation &&
-        !assignableLocations.some(
-          (location) => location.id === currentLocation.id,
-        )
+        !options.some((location) => location.id === currentLocation.id)
       ) {
-        return [...assignableLocations, currentLocation]
+        return [...options, currentLocation].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        )
       }
     }
 
-    return assignableLocations
+    return [...options].sort((a, b) => a.name.localeCompare(b.name))
   })()
 
   const normalized = query.trim().toLowerCase()
@@ -98,7 +100,7 @@ export function EmployeeDirectory({
     .filter(
       (record) =>
         normalized === '' ||
-        `${record.full_name} ${record.employee_number ?? ''} ${record.company_email}`
+        `${record.full_name} ${record.company_email}`
           .toLowerCase()
           .includes(normalized),
     )
@@ -188,7 +190,7 @@ export function EmployeeDirectory({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search by name, number or email"
+            placeholder="Search by name or email"
             aria-label="Search employees"
           />
         </div>
@@ -236,7 +238,6 @@ export function EmployeeDirectory({
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                <th scope="col">Employee no.</th>
                 <th scope="col">Company email</th>
                 <th scope="col">Location</th>
                 <th scope="col">Status</th>
@@ -252,7 +253,6 @@ export function EmployeeDirectory({
                       {record.roles.map(formatRole).join(', ') || 'Employee'}
                     </div>
                   </td>
-                  <td>{record.employee_number ?? '—'}</td>
                   <td>{record.company_email}</td>
                   <td>
                     {getLocationName(record.location_id) ??

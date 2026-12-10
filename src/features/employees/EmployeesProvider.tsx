@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { supabase } from '../../lib/supabase'
 import { mockEmployees } from '../announcements/mockEmployees'
+import { isDemoModeEnabled } from '../demo/demoMode'
 import { EmployeesContext } from './employeesContext'
 import type { EmployeesContextValue } from './employeesContext'
 import type {
@@ -16,19 +18,46 @@ import {
   validateRoleSelection as validateRoleSelectionRules,
 } from './roleRules'
 
-function daysAgo(days: number): string {
-  const date = new Date()
-  date.setDate(date.getDate() - days)
-  return date.toISOString()
+interface EmployeeRow {
+  id: string
+  employee_number: string | null
+  full_name: string
+  company_email: string
+  location_id: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
 }
 
-const SEED_EMPLOYEES: EmployeeRecord[] = mockEmployees.map(
-  (employee, index) => ({
-    ...employee,
-    created_at: daysAgo(150 - index * 4),
-    updated_at: daysAgo(6 + (index % 10)),
-  }),
-)
+interface EmployeeRoleRow {
+  employee_id: string
+  role_id: string
+}
+
+interface RoleRow {
+  id: string
+  code: string
+}
+
+interface LocationRow {
+  id: string
+  name: string
+}
+
+function demoEmployeeRecords(): EmployeeRecord[] {
+  const now = Date.now()
+
+  return mockEmployees.map((employee, index) => {
+    const created = new Date(now - (150 - index * 4) * 86_400_000)
+    const updated = new Date(now - (6 + (index % 10)) * 86_400_000)
+
+    return {
+      ...employee,
+      created_at: created.toISOString(),
+      updated_at: updated.toISOString(),
+    }
+  })
+}
 
 function generateEmployeeId(): string {
   return `emp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -43,8 +72,110 @@ export function EmployeesProvider({
   currentEmployeeId,
   children,
 }: EmployeesProviderProps) {
-  const [employees, setEmployees] =
-    useState<EmployeeRecord[]>(SEED_EMPLOYEES)
+  const [employees, setEmployees] = useState<EmployeeRecord[]>(() =>
+    isDemoModeEnabled ? demoEmployeeRecords() : [],
+  )
+
+  useEffect(() => {
+    if (isDemoModeEnabled) {
+      return
+    }
+
+    let cancelled = false
+
+    async function loadEmployees() {
+      const [
+        employeesResult,
+        employeeRolesResult,
+        rolesResult,
+        locationsResult,
+      ] = await Promise.all([
+        supabase
+          .from('employees')
+          .select(
+            'id, employee_number, full_name, company_email, location_id, is_active, created_at, updated_at',
+          )
+          .order('full_name')
+          .returns<EmployeeRow[]>(),
+        supabase
+          .from('employee_roles')
+          .select('employee_id, role_id')
+          .returns<EmployeeRoleRow[]>(),
+        supabase
+          .from('roles')
+          .select('id, code')
+          .returns<RoleRow[]>(),
+        supabase.from('locations').select('id, name').returns<LocationRow[]>(),
+      ])
+
+      if (cancelled) {
+        return
+      }
+
+      const error =
+        employeesResult.error ??
+        employeeRolesResult.error ??
+        rolesResult.error ??
+        locationsResult.error
+
+      if (error) {
+        console.error('[Lomeza employees] failed to load directory', {
+          message: error.message,
+          code: error.code,
+          details: error.details,
+        })
+        return
+      }
+
+      const roleCodesById = new Map(
+        (rolesResult.data ?? []).map((role) => [role.id, role.code]),
+      )
+      const locationNamesById = new Map(
+        (locationsResult.data ?? []).map((location) => [
+          location.id,
+          location.name,
+        ]),
+      )
+      const roleCodesByEmployee = new Map<string, string[]>()
+
+      for (const assignment of employeeRolesResult.data ?? []) {
+        const roleCode = roleCodesById.get(assignment.role_id)
+
+        if (!roleCode) {
+          continue
+        }
+
+        const currentRoles = roleCodesByEmployee.get(assignment.employee_id) ?? []
+        currentRoles.push(roleCode)
+        roleCodesByEmployee.set(assignment.employee_id, currentRoles)
+      }
+
+      const records: EmployeeRecord[] = (employeesResult.data ?? []).map(
+        (employee) => ({
+          id: employee.id,
+          employee_number: employee.employee_number,
+          full_name: employee.full_name,
+          company_email: employee.company_email,
+          location_id: employee.location_id,
+          is_active: employee.is_active,
+          roles: roleCodesByEmployee.get(employee.id) ?? [],
+          locationName: employee.location_id
+            ? locationNamesById.get(employee.location_id)
+            : undefined,
+          created_at: employee.created_at,
+          updated_at: employee.updated_at,
+        }),
+      )
+
+      setEmployees(records)
+    }
+
+    void loadEmployees()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const addEmployee = useCallback((input: EmployeeInput) => {
     const now = new Date().toISOString()

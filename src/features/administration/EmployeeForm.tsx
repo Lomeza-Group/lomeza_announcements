@@ -8,7 +8,6 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 interface EmployeeFormErrors {
   fullName?: string
-  employeeNumber?: string
   email?: string
   location?: string
 }
@@ -29,9 +28,6 @@ export function EmployeeForm({
   onCancel,
 }: EmployeeFormProps) {
   const [fullName, setFullName] = useState(editingEmployee?.full_name ?? '')
-  const [employeeNumber, setEmployeeNumber] = useState(
-    editingEmployee?.employee_number ?? '',
-  )
   const [email, setEmail] = useState(editingEmployee?.company_email ?? '')
   const [locationId, setLocationId] = useState(
     editingEmployee?.location_id ?? locations[0]?.id ?? '',
@@ -43,7 +39,6 @@ export function EmployeeForm({
     event.preventDefault()
 
     const trimmedName = fullName.trim()
-    const trimmedNumber = employeeNumber.trim()
     const trimmedEmail = email.trim()
     const editingId = editingEmployee?.id
     const selectedLocation = locations.find(
@@ -66,18 +61,6 @@ export function EmployeeForm({
     }
 
     if (
-      trimmedNumber &&
-      existingEmployees.some(
-        (employee) =>
-          employee.id !== editingId &&
-          (employee.employee_number ?? '').trim().toLowerCase() ===
-            trimmedNumber.toLowerCase(),
-      )
-    ) {
-      nextErrors.employeeNumber = 'This employee number is already in use.'
-    }
-
-    if (
       trimmedEmail &&
       existingEmployees.some(
         (employee) =>
@@ -91,7 +74,6 @@ export function EmployeeForm({
 
     if (
       nextErrors.fullName ||
-      nextErrors.employeeNumber ||
       nextErrors.email ||
       nextErrors.location ||
       !selectedLocation
@@ -102,7 +84,7 @@ export function EmployeeForm({
 
     onSubmit({
       full_name: trimmedName,
-      employee_number: trimmedNumber || null,
+      employee_number: editingEmployee?.employee_number ?? null,
       company_email: trimmedEmail,
       location_id: selectedLocation.id,
       locationName: selectedLocation.name,
@@ -148,26 +130,6 @@ export function EmployeeForm({
               placeholder="Employee full name"
             />
             {errors.fullName && <p className="field-error">{errors.fullName}</p>}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="employee-number">Employee number (optional)</label>
-            <input
-              id="employee-number"
-              className="editor-input"
-              value={employeeNumber}
-              onChange={(event) => {
-                setEmployeeNumber(event.target.value)
-                setErrors((current) => ({
-                  ...current,
-                  employeeNumber: undefined,
-                }))
-              }}
-              placeholder="e.g. LMS-1005"
-            />
-            {errors.employeeNumber && (
-              <p className="field-error">{errors.employeeNumber}</p>
-            )}
           </div>
 
           <div className="form-field">
