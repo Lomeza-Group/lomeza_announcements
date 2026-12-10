@@ -1887,12 +1887,13 @@ a {
   gap: 0.25rem;
   padding: 0 0.75rem 1rem;
   overflow-y: auto;
+  -ms-overflow-style: none; /* IE 10+ */
+  scrollbar-width: none; /* Firefox */
 }
 
-.sidebar-group {
-  margin-top: 1.1rem;
+.sidebar-nav::-webkit-scrollbar {
+  display: none; /* Chrome Safari */
 }
-
 .sidebar-group:first-child {
   margin-top: 0;
 }
