@@ -16,18 +16,11 @@ import {
 } from './attachmentUtils'
 import { CoverImageUploader } from './CoverImageUploader'
 import { validateCoverFile } from './coverImage'
-import { PollEditor } from './PollEditor'
-import {
-  createEmptyPollDraft,
-  toPollDraft,
-  validatePollDraft,
-} from './pollUtils'
 import { useAnnouncements } from './announcementsContext'
 import type {
   Announcement,
   AnnouncementAttachment,
   AnnouncementDraft,
-  PollDraft,
 } from './types'
 import { CATEGORIES, PRIORITIES, PRIORITY_LABELS } from './types'
 
@@ -36,9 +29,7 @@ const EMPTY_DRAFT: AnnouncementDraft = {
   content: '',
   category: 'General',
   priority: 'normal',
-  acknowledgementEnabled: false,
-  commentsEnabled: false,
-  reactionsEnabled: false,
+  acknowledgementEnabled: true,
   targetLocations: [],
   excludedEmployeeIds: [],
 }
@@ -49,9 +40,7 @@ function toDraft(announcement: Announcement): AnnouncementDraft {
     content: announcement.content,
     category: announcement.category,
     priority: announcement.priority,
-    acknowledgementEnabled: announcement.acknowledgementEnabled,
-    commentsEnabled: announcement.commentsEnabled,
-    reactionsEnabled: announcement.reactionsEnabled,
+    acknowledgementEnabled: true,
     targetLocations: announcement.targetLocations,
     excludedEmployeeIds: announcement.excludedEmployeeIds ?? [],
   }
@@ -89,6 +78,7 @@ export function AnnouncementEditor({
   )
   const [errors, setErrors] = useState<EditorErrors>({})
   const [isSaving, setIsSaving] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<AnnouncementAttachment[]>(
     () => initial?.attachments ?? [],
   )
@@ -106,15 +96,7 @@ export function AnnouncementEditor({
     string | null
   >(initial?.coverImagePreviewUrl ?? null)
   const [coverError, setCoverError] = useState<string | null>(null)
-  const [pollEnabled, setPollEnabled] = useState(Boolean(initial?.poll))
-  const [pollDraft, setPollDraft] = useState<PollDraft>(() =>
-    initial?.poll ? toPollDraft(initial.poll) : createEmptyPollDraft(),
-  )
-  const [pollErrors, setPollErrors] = useState<string[]>([])
   const [employeeSearch, setEmployeeSearch] = useState('')
-  const pollLocked = Boolean(
-    initial?.poll && initial.poll.responses.length > 0,
-  )
   const sessionUrlsRef = useRef<Set<string>>(new Set())
   const savedRef = useRef(false)
 
@@ -337,21 +319,7 @@ export function AnnouncementEditor({
     setCoverError(null)
   }
 
-  const handlePollEnabledChange = (enabled: boolean) => {
-    if (!enabled && pollLocked) {
-      return
-    }
-
-    setPollEnabled(enabled)
-    setPollErrors([])
-  }
-
-  const handlePollChange = (next: PollDraft) => {
-    setPollDraft(next)
-    setPollErrors([])
-  }
-
-  const submit = (status?: 'draft' | 'published') => {
+  const submit = async (status?: 'draft' | 'published') => {
     const nextErrors: EditorErrors = {}
 
     if (!form.title.trim()) {
@@ -366,23 +334,17 @@ export function AnnouncementEditor({
       nextErrors.targetLocations = 'Select at least one target audience before publishing.'
     }
 
-    const pollValidation = pollEnabled
-      ? validatePollDraft(pollDraft)
-      : { valid: true, errors: [] as string[] }
-
     if (
       nextErrors.title ||
       nextErrors.content ||
-      nextErrors.targetLocations ||
-      !pollValidation.valid
+      nextErrors.targetLocations
     ) {
       setErrors(nextErrors)
-      setPollErrors(pollValidation.errors)
       return
     }
 
     setErrors({})
-    setPollErrors([])
+    setSubmitError(null)
     setIsSaving(true)
 
     const draft: AnnouncementDraft = {
@@ -391,19 +353,37 @@ export function AnnouncementEditor({
       coverImageAlt: coverImageAlt.trim() || null,
       coverImageFile,
       coverImagePreviewUrl,
-      poll: pollEnabled ? pollDraft : null,
     }
 
-    if (initial) {
-      updateAnnouncement(initial.id, draft, status, attachments)
-    } else {
-      createAnnouncement(draft, employee.full_name, status, attachments)
-    }
+    try {
+      if (initial) {
+        await updateAnnouncement(
+          initial.id,
+          draft,
+          status,
+          attachments,
+        )
+      } else {
+        await createAnnouncement(
+          draft,
+          employee.full_name,
+          status,
+          attachments,
+        )
+      }
 
-    savedRef.current = true
-    sessionUrlsRef.current.clear()
-    setIsSaving(false)
-    onSaved()
+      savedRef.current = true
+      sessionUrlsRef.current.clear()
+      setIsSaving(false)
+      onSaved()
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to save the announcement.',
+      )
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -520,18 +500,6 @@ export function AnnouncementEditor({
           <AttachmentList
             attachments={attachments}
             onRemove={handleRemoveAttachment}
-          />
-        </section>
-
-        <section className="editor-section">
-          <h2>Poll</h2>
-          <PollEditor
-            enabled={pollEnabled}
-            locked={pollLocked}
-            poll={pollDraft}
-            errors={pollErrors}
-            onEnabledChange={handlePollEnabledChange}
-            onChange={handlePollChange}
           />
         </section>
 
@@ -678,69 +646,18 @@ export function AnnouncementEditor({
           )}
         </section>
 
-        <section className="editor-section">
-          <h2>Interaction settings</h2>
-
-          <div className="toggle-list">
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={form.acknowledgementEnabled}
-                onChange={(event) =>
-                  setField('acknowledgementEnabled', event.target.checked)
-                }
-              />
-              <span className="toggle-switch" aria-hidden="true" />
-              <span className="toggle-copy">
-                <span className="toggle-label">Require acknowledgement</span>
-                <span className="toggle-description">
-                  Record when each employee opens this announcement.
-                </span>
-              </span>
-            </label>
-
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={form.commentsEnabled}
-                onChange={(event) =>
-                  setField('commentsEnabled', event.target.checked)
-                }
-              />
-              <span className="toggle-switch" aria-hidden="true" />
-              <span className="toggle-copy">
-                <span className="toggle-label">Allow comments</span>
-                <span className="toggle-description">
-                  Employees can comment on this announcement.
-                </span>
-              </span>
-            </label>
-
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={form.reactionsEnabled}
-                onChange={(event) =>
-                  setField('reactionsEnabled', event.target.checked)
-                }
-              />
-              <span className="toggle-switch" aria-hidden="true" />
-              <span className="toggle-copy">
-                <span className="toggle-label">Allow reactions</span>
-                <span className="toggle-description">
-                  Employees can react to this announcement.
-                </span>
-              </span>
-            </label>
+        {submitError && (
+          <div className="alert alert-error" role="alert">
+            {submitError}
           </div>
-        </section>
+        )}
 
         <div className="editor-actions">
           {isPublishedEdit ? (
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => submit(undefined)}
+              onClick={() => void submit(undefined)}
               disabled={isSaving}
             >
               Save changes
@@ -750,7 +667,7 @@ export function AnnouncementEditor({
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => submit('draft')}
+                onClick={() => void submit('draft')}
                 disabled={isSaving}
               >
                 Save as Draft
@@ -758,7 +675,7 @@ export function AnnouncementEditor({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => submit('published')}
+                onClick={() => void submit('published')}
                 disabled={isSaving}
               >
                 Publish Announcement

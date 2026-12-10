@@ -11,7 +11,7 @@ import { collectDescendantIds } from '../locations/locationTypes'
 interface LocationFormProps {
   editingLocation?: LocationRecord | null
   locations: LocationRecord[]
-  onSubmit: (input: LocationInput) => LocationResult
+  onSubmit: (input: LocationInput) => Promise<LocationResult>
   onCancel: () => void
 }
 
@@ -31,6 +31,7 @@ export function LocationForm({
   )
   const [isActive, setIsActive] = useState(editingLocation?.is_active ?? true)
   const [error, setError] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   const editingId = editingLocation?.id
   const descendantIds = editingId
@@ -55,11 +56,12 @@ export function LocationForm({
     })
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
+    setIsSaving(true)
 
-    const result = onSubmit({
+    const result = await onSubmit({
       name,
       code,
       parent_id: parentId || null,
@@ -69,6 +71,7 @@ export function LocationForm({
 
     if (!result.success) {
       setError(result.error)
+      setIsSaving(false)
     }
   }
 
@@ -183,10 +186,19 @@ export function LocationForm({
           )}
 
           <div className="editor-actions">
-            <button type="submit" className="btn btn-primary">
-              Save location
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isSaving}
+            >
+              {isSaving ? 'Saving...' : 'Save location'}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={onCancel}
+              disabled={isSaving}
+            >
               Cancel
             </button>
           </div>

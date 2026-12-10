@@ -113,11 +113,13 @@ export function LocationManagement({
     return matchesQuery && matchesStatus && matchesAssignable
   })
 
-  const handleFormSubmit = (input: LocationInput): LocationResult => {
+  const handleFormSubmit = async (
+    input: LocationInput,
+  ): Promise<LocationResult> => {
     const isEdit = formState && formState !== 'new'
     const result = isEdit
-      ? updateLocation(formState.id, input)
-      : createLocation(input)
+      ? await updateLocation(formState.id, input)
+      : await createLocation(input)
 
     if (result.success) {
       setNotice({
@@ -132,12 +134,12 @@ export function LocationManagement({
     return result
   }
 
-  const confirmDeactivate = () => {
+  const confirmDeactivate = async () => {
     if (!deactivating) {
       return
     }
 
-    const result = setLocationActive(deactivating.id, false)
+    const result = await setLocationActive(deactivating.id, false)
 
     if (result.success) {
       setNotice({
@@ -154,8 +156,8 @@ export function LocationManagement({
     setDeactivating(null)
   }
 
-  const reactivate = (location: LocationRecord) => {
-    const result = setLocationActive(location.id, true)
+  const reactivate = async (location: LocationRecord) => {
+    const result = await setLocationActive(location.id, true)
 
     if (result.success) {
       setNotice({
@@ -354,7 +356,7 @@ export function LocationManagement({
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => reactivate(location)}
+                      onClick={() => void reactivate(location)}
                     >
                       <Power aria-hidden="true" />
                       Reactivate
@@ -420,7 +422,7 @@ export function LocationManagement({
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={confirmDeactivate}
+                      onClick={() => void confirmDeactivate()}
                     >
                       Deactivate
                     </button>

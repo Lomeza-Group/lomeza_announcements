@@ -6,7 +6,6 @@ import type {
   AnnouncementAttachment,
   AnnouncementDraft,
   AnnouncementStatus,
-  PollVoteResult,
 } from './types'
 
 export interface PersonalAcknowledgement {
@@ -28,17 +27,19 @@ export interface AnnouncementsContextValue {
     author: string,
     status?: AnnouncementStatus,
     attachments?: AnnouncementAttachment[],
-  ) => string
+  ) => Promise<string>
   updateAnnouncement: (
     id: string,
     draft: AnnouncementDraft,
     status?: AnnouncementStatus,
     attachments?: AnnouncementAttachment[],
-  ) => void
-  publishAnnouncement: (id: string) => void
-  archiveAnnouncement: (id: string) => void
-  returnToDraft: (id: string) => void
-  acknowledgeAnnouncement: (announcementId: string) => AcknowledgeResult
+  ) => Promise<void>
+  publishAnnouncement: (id: string) => Promise<AcknowledgeResult>
+  archiveAnnouncement: (id: string) => Promise<AcknowledgeResult>
+  returnToDraft: (id: string) => Promise<AcknowledgeResult>
+  acknowledgeAnnouncement: (
+    announcementId: string,
+  ) => Promise<AcknowledgeResult>
   hasAcknowledged: (announcementId: string, employeeId: string) => boolean
   getAcknowledgementCount: (announcementId: string) => number
   getAcknowledgements: (
@@ -46,10 +47,6 @@ export interface AnnouncementsContextValue {
   ) => AnnouncementAcknowledgement[]
   getPendingAcknowledgements: (employeeId: string) => Announcement[]
   getAcknowledgementOverview: (employeeId: string) => AcknowledgementOverview
-  castPollVote: (
-    announcementId: string,
-    selectedOptionIds: string[],
-  ) => PollVoteResult
 }
 
 export const AnnouncementsContext =

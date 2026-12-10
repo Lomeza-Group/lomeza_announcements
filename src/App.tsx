@@ -1,10 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { AccessState, LoadingScreen } from './components/auth/AccessState'
 import { ChangePassword } from './components/auth/ChangePassword'
-import { DemoAuthProvider } from './components/auth/DemoAuthProvider'
-import { DemoLogin } from './components/auth/DemoLogin'
 import { Login } from './components/auth/Login'
-import { isDemoModeEnabled } from './features/demo/demoMode'
 import {
   getAppBaseUrl,
   getNoticeboardRequest,
@@ -32,7 +29,6 @@ function AppContent() {
     profileError,
     mustChangePassword,
     isPasswordRecovery,
-    isDemoMode,
     retryProfile,
   } = useAuth()
 
@@ -74,18 +70,6 @@ function AppContent() {
   }
 
   const loginNotice = noticeboardRoute ? NOTICEBOARD_LOGIN_NOTICE : undefined
-
-  if (isDemoMode) {
-    if (!employee) {
-      return <DemoLogin notice={loginNotice} />
-    }
-
-    if (noticeboardAccount) {
-      return renderNoticeboard(employee)
-    }
-
-    return <AppLayout employee={employee} />
-  }
 
   if (!session) {
     return isLoading ? <LoadingScreen /> : <Login notice={loginNotice} />
@@ -141,14 +125,6 @@ function AppContent() {
 }
 
 export default function App() {
-  if (isDemoModeEnabled) {
-    return (
-      <DemoAuthProvider>
-        <AppContent />
-      </DemoAuthProvider>
-    )
-  }
-
   return (
     <Suspense fallback={<LoadingScreen />}>
       <AuthProvider>
