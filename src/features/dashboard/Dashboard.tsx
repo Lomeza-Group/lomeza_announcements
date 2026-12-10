@@ -8,6 +8,7 @@ import type { AppView } from '../../layouts/navigation'
 import type { EmployeeProfile } from '../../types/auth'
 import { getFirstName } from '../../utils/format'
 import { useAnnouncements } from '../announcements/announcementsContext'
+import { isEmployeeExcluded } from '../announcements/targeting'
 import { useEmployees } from '../employees/employeesContext'
 import { useLocations } from '../locations/locationsContext'
 import { RecentAnnouncements } from './RecentAnnouncements'
@@ -43,7 +44,11 @@ export function Dashboard({ employee, onNavigate }: DashboardProps) {
   const published = announcements.filter(
     (announcement) =>
       announcement.status === 'published' &&
-      isEmployeeTargeted(announcement.targetLocations, currentLocationId),
+      isEmployeeTargeted(announcement.targetLocations, currentLocationId) &&
+      !isEmployeeExcluded(
+        announcement.excludedEmployeeIds,
+        employee.id,
+      ),
   )
   const sorted = [...published].sort(
     (a, b) =>

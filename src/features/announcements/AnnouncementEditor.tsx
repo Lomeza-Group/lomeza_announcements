@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, MapPin, ShieldX } from 'lucide-react'
+import { Check, MapPin, Search, ShieldX, Users } from 'lucide-react'
 import { PlaceholderPage } from '../../components/layout/PlaceholderPage'
 import type { EmployeeProfile } from '../../types/auth'
 import { canManageAnnouncements } from '../../utils/roles'
+import { useEmployees } from '../employees/employeesContext'
 import { ALL_LOCATIONS } from '../locations/locationTypes'
 import { useLocations } from '../locations/locationsContext'
 import { AttachmentList } from './AttachmentList'
@@ -39,6 +40,7 @@ const EMPTY_DRAFT: AnnouncementDraft = {
   commentsEnabled: false,
   reactionsEnabled: false,
   targetLocations: [],
+  excludedEmployeeIds: [],
 }
 
 function toDraft(announcement: Announcement): AnnouncementDraft {
@@ -51,6 +53,7 @@ function toDraft(announcement: Announcement): AnnouncementDraft {
     commentsEnabled: announcement.commentsEnabled,
     reactionsEnabled: announcement.reactionsEnabled,
     targetLocations: announcement.targetLocations,
+    excludedEmployeeIds: announcement.excludedEmployeeIds ?? [],
   }
 }
 
@@ -74,7 +77,12 @@ export function AnnouncementEditor({
   onSaved,
 }: AnnouncementEditorProps) {
   const { createAnnouncement, updateAnnouncement } = useAnnouncements()
-  const { getActiveLocations, getLocationName } = useLocations()
+  const { employees } = useEmployees()
+  const {
+    expandTargetIds,
+    getActiveLocations,
+    getLocationName,
+  } = useLocations()
 
   const [form, setForm] = useState<AnnouncementDraft>(() =>
     initial ? toDraft(initial) : EMPTY_DRAFT,
@@ -103,6 +111,7 @@ export function AnnouncementEditor({
     initial?.poll ? toPollDraft(initial.poll) : createEmptyPollDraft(),
   )
   const [pollErrors, setPollErrors] = useState<string[]>([])
+  const [employeeSearch, setEmployeeSearch] = useState('')
   const pollLocked = Boolean(
     initial?.poll && initial.poll.responses.length > 0,
   )
@@ -157,8 +166,13 @@ export function AnnouncementEditor({
           : [...withoutAll, locationId]
       }
 
-      return { ...current, targetLocations: locations }
+      return {
+        ...current,
+        targetLocations: locations,
+        excludedEmployeeIds: [],
+      }
     })
+    setEmployeeSearch('')
     setErrors((current) => ({ ...current, targetLocations: undefined }))
   }
 
@@ -183,6 +197,48 @@ export function AnnouncementEditor({
     })),
     ...inactiveReferencedLocations,
   ]
+
+  const targetScopeIds = form.targetLocations.includes(ALL_LOCATIONS)
+    ? new Set(activeLocations.map((location) => location.id))
+    : new Set(expandTargetIds(form.targetLocations))
+
+  const targetableEmployees = employees
+    .filter(
+      (employee) =>
+        employee.is_active &&
+        employee.location_id !== null &&
+        targetScopeIds.has(employee.location_id),
+    )
+    .sort((a, b) => a.full_name.localeCompare(b.full_name))
+
+  const excludedEmployeeIds = new Set(form.excludedEmployeeIds)
+  const normalizedEmployeeSearch = employeeSearch.trim().toLowerCase()
+  const visibleTargetableEmployees = targetableEmployees.filter((employee) =>
+    employee.full_name.toLowerCase().includes(normalizedEmployeeSearch),
+  )
+  const selectedEmployeeCount = targetableEmployees.filter(
+    (employee) => !excludedEmployeeIds.has(employee.id),
+  ).length
+
+  const toggleEmployee = (employeeId: string) => {
+    setForm((current) => ({
+      ...current,
+      excludedEmployeeIds: current.excludedEmployeeIds.includes(employeeId)
+        ? current.excludedEmployeeIds.filter((id) => id !== employeeId)
+        : [...current.excludedEmployeeIds, employeeId],
+    }))
+  }
+
+  const selectAllEmployees = () => {
+    setForm((current) => ({ ...current, excludedEmployeeIds: [] }))
+  }
+
+  const clearAllEmployees = () => {
+    setForm((current) => ({
+      ...current,
+      excludedEmployeeIds: targetableEmployees.map((employee) => employee.id),
+    }))
+  }
 
   const handleAddFiles = (files: File[]) => {
     const errors: string[] = []
@@ -527,6 +583,98 @@ export function AnnouncementEditor({
 
           {errors.targetLocations && (
             <p className="field-error">{errors.targetLocations}</p>
+          )}
+
+          {form.targetLocations.length > 0 && (
+            <div className="recipient-panel">
+              <div className="recipient-panel-header">
+                <div>
+                  <h3>
+                    <Users aria-hidden="true" />
+                    Recipients
+                  </h3>
+                  <p>
+                    {selectedEmployeeCount} of {targetableEmployees.length}{' '}
+                    selected. Everyone under the selected locations is
+                    selected by default.
+                  </p>
+                </div>
+                <div className="recipient-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={selectAllEmployees}
+                    disabled={targetableEmployees.length === 0}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={clearAllEmployees}
+                    disabled={targetableEmployees.length === 0}
+                  >
+                    Clear all
+                  </button>
+                </div>
+              </div>
+
+              <div className="feed-search recipient-search">
+                <Search className="search-icon" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={employeeSearch}
+                  onChange={(event) =>
+                    setEmployeeSearch(event.target.value)
+                  }
+                  placeholder="Search employees by name"
+                  aria-label="Search announcement recipients by name"
+                />
+              </div>
+
+              {targetableEmployees.length === 0 ? (
+                <p className="recipient-empty">
+                  No active employees are assigned to the selected locations.
+                </p>
+              ) : visibleTargetableEmployees.length === 0 ? (
+                <p className="recipient-empty">
+                  No employees match your search.
+                </p>
+              ) : (
+                <div className="recipient-list">
+                  {visibleTargetableEmployees.map((targetEmployee) => {
+                    const selected =
+                      !excludedEmployeeIds.has(targetEmployee.id)
+
+                    return (
+                      <label
+                        key={targetEmployee.id}
+                        className={`recipient-row${
+                          selected ? ' is-selected' : ''
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() =>
+                            toggleEmployee(targetEmployee.id)
+                          }
+                        />
+                        <span className="recipient-info">
+                          <span className="recipient-name">
+                            {targetEmployee.full_name}
+                          </span>
+                          <span className="recipient-location">
+                            {getLocationName(targetEmployee.location_id) ??
+                              '—'}
+                          </span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           )}
         </section>
 

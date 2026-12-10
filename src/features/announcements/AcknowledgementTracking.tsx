@@ -3,6 +3,7 @@ import { formatDateTime } from '../../utils/format'
 import { useEmployees } from '../employees/employeesContext'
 import { useLocations } from '../locations/locationsContext'
 import { useAnnouncements } from './announcementsContext'
+import { isEmployeeExcluded } from './targeting'
 import type { Announcement } from './types'
 
 export function AcknowledgementTracking({
@@ -17,9 +18,16 @@ export function AcknowledgementTracking({
   const targeted = employees.filter(
     (employee) =>
       employee.is_active &&
-      isEmployeeTargeted(announcement.targetLocations, employee.location_id),
+      isEmployeeTargeted(announcement.targetLocations, employee.location_id) &&
+      !isEmployeeExcluded(
+        announcement.excludedEmployeeIds,
+        employee.id,
+      ),
   )
-  const acknowledgements = getAcknowledgements(announcement.id)
+  const targetedIds = new Set(targeted.map((employee) => employee.id))
+  const acknowledgements = getAcknowledgements(announcement.id).filter(
+    (item) => targetedIds.has(item.employee_id),
+  )
 
   const targetedCount = targeted.length
   const acknowledgedCount = acknowledgements.length

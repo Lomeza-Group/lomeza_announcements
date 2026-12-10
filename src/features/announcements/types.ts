@@ -81,6 +81,7 @@ export interface Announcement {
   publishedAt: string | null
   expiresAt: string | null
   targetLocations: string[]
+  excludedEmployeeIds: string[]
   author: string
   read: boolean
   updatedAt: string
@@ -94,8 +95,10 @@ export interface Announcement {
 
 export type AnnouncementSeed = Omit<
   Announcement,
-  'attachments' | 'coverImageFile'
->
+  'attachments' | 'coverImageFile' | 'excludedEmployeeIds'
+> & {
+  excludedEmployeeIds?: string[]
+}
 
 export interface AnnouncementDraft {
   title: string
@@ -106,6 +109,7 @@ export interface AnnouncementDraft {
   commentsEnabled: boolean
   reactionsEnabled: boolean
   targetLocations: string[]
+  excludedEmployeeIds: string[]
   coverImagePath?: string | null
   coverImageAlt?: string | null
   coverImageFile?: File | null

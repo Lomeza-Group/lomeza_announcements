@@ -5,6 +5,7 @@ import { useEmployees } from '../employees/employeesContext'
 import { useLocations } from '../locations/locationsContext'
 import { AnnouncementCard } from './AnnouncementCard'
 import { useAnnouncements } from './announcementsContext'
+import { isEmployeeExcluded } from './targeting'
 import { CATEGORIES, PRIORITIES } from './types'
 import type { AnnouncementPriority } from './types'
 
@@ -38,6 +39,13 @@ export function AnnouncementFeed({
       )
       .filter(
         (announcement) =>
+          !isEmployeeExcluded(
+            announcement.excludedEmployeeIds,
+            employee.id,
+          ),
+      )
+      .filter(
+        (announcement) =>
           category === 'All' || announcement.category === category,
       )
       .filter(
@@ -59,6 +67,7 @@ export function AnnouncementFeed({
   }, [
     announcements,
     currentLocationId,
+    employee.id,
     query,
     category,
     priority,

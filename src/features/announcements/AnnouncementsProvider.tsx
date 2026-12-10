@@ -19,7 +19,7 @@ import {
   validatePollDraft,
   validatePollVote,
 } from './pollUtils'
-import { isExpired } from './targeting'
+import { isEmployeeExcluded, isExpired } from './targeting'
 import type {
   AcknowledgeResult,
   Announcement,
@@ -52,6 +52,7 @@ export function AnnouncementsProvider({
           ...announcement,
           attachments: [],
           coverImageFile: null,
+          excludedEmployeeIds: announcement.excludedEmployeeIds ?? [],
           poll: announcement.poll ?? null,
         }))
       : [],
@@ -273,7 +274,8 @@ export function AnnouncementsProvider({
         !isEmployeeTargeted(
           announcement.targetLocations,
           resolveEmployeeLocationId(employee.id),
-        )
+        ) ||
+        isEmployeeExcluded(announcement.excludedEmployeeIds, employee.id)
       ) {
         return {
           success: false,
@@ -421,7 +423,8 @@ export function AnnouncementsProvider({
         !isEmployeeTargeted(
           announcement.targetLocations,
           resolveEmployeeLocationId(employee.id),
-        )
+        ) ||
+        isEmployeeExcluded(announcement.excludedEmployeeIds, employee.id)
       ) {
         return {
           success: false,
@@ -510,6 +513,7 @@ export function AnnouncementsProvider({
           announcement.acknowledgementEnabled &&
           !isExpired(announcement.expiresAt) &&
           isEmployeeTargeted(announcement.targetLocations, employeeLocationId) &&
+          !isEmployeeExcluded(announcement.excludedEmployeeIds, employeeId) &&
           !acknowledgements.some(
             (item) =>
               item.announcement_id === announcement.id &&
@@ -534,7 +538,8 @@ export function AnnouncementsProvider({
           !isEmployeeTargeted(
             announcement.targetLocations,
             employeeLocationId,
-          )
+          ) ||
+          isEmployeeExcluded(announcement.excludedEmployeeIds, employeeId)
         ) {
           continue
         }
