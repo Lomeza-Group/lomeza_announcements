@@ -45,6 +45,7 @@ export interface AnnouncementsContextValue {
     id: string,
     reason: string,
   ) => Promise<AcknowledgeResult>
+  discardAnnouncement: (id: string) => Promise<AcknowledgeResult>
   acknowledgeAnnouncement: (
     announcementId: string,
   ) => Promise<AcknowledgeResult>

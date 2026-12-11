@@ -715,16 +715,28 @@ a {
 }
 
 .btn-danger {
-  border: 1px solid var(--error-border);
-  border-radius: var(--r-sm);
-  background: var(--error-bg);
-  color: var(--error-dark);
+  border: 1px solid #b91c1c;
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.22);
+  color: #ffffff;
   font-weight: 700;
 }
 
 .btn-danger:hover:not(:disabled) {
-  border-color: #fca5a5;
-  background: #fee2e2;
+  border-color: #dc2626;
+  background: linear-gradient(135deg, #f87171, #dc2626);
+  box-shadow: 0 9px 22px rgba(220, 38, 38, 0.28);
+  transform: translateY(-1px);
+}
+
+.btn-danger:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-danger svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .btn:disabled {

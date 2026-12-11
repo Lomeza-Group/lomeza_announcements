@@ -818,6 +818,14 @@ export function AnnouncementsProvider({
     [runApprovalAction],
   )
 
+  const discardAnnouncement = useCallback(
+    (id: string) =>
+      runApprovalAction('discard_announcement', {
+        p_announcement_id: id,
+      }),
+    [runApprovalAction],
+  )
+
   const acknowledgeAnnouncement = useCallback(
     async (announcementId: string): Promise<AcknowledgeResult> => {
       const announcement = announcements.find(
@@ -1025,6 +1033,7 @@ export function AnnouncementsProvider({
       startAnnouncementReview,
       approveAnnouncement,
       rejectAnnouncement,
+      discardAnnouncement,
       acknowledgeAnnouncement,
       hasAcknowledged,
       getAcknowledgementCount,
@@ -1039,6 +1048,7 @@ export function AnnouncementsProvider({
       approveAnnouncement,
       archiveAnnouncement,
       createAnnouncement,
+      discardAnnouncement,
       getAcknowledgementCount,
       getAcknowledgementOverview,
       getAcknowledgements,

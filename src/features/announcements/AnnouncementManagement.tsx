@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Archive,
+  Ban,
   Check,
   ClipboardCheck,
   Eye,
@@ -73,6 +74,7 @@ export function AnnouncementManagement({
     startAnnouncementReview,
     approveAnnouncement,
     rejectAnnouncement,
+    discardAnnouncement,
   } = useAnnouncements()
   const { getAudienceLabel } = useLocations()
   const isAdmin = canApproveAnnouncements(employee)
@@ -490,6 +492,26 @@ export function AnnouncementManagement({
 
                       {!isAdmin &&
                         author &&
+                        ['draft', 'rejected'].includes(
+                          announcement.status,
+                        ) && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() =>
+                              void handleStatusChange(
+                                discardAnnouncement,
+                                announcement.id,
+                              )
+                            }
+                          >
+                            <Ban aria-hidden="true" />
+                            Don't post
+                          </button>
+                        )}
+
+                      {!isAdmin &&
+                        author &&
                         announcement.status === 'pending_approval' && (
                           <button
                             type="button"
@@ -630,11 +652,14 @@ export function AnnouncementManagement({
 
             <p className="auth-help">
               Declining <strong>{declining.title}</strong> will return it to
-              the publisher so they can make changes and resubmit.
+              the publisher. They can edit it and resubmit it for approval, or
+              choose not to post it.
             </p>
 
             <div className="form-field">
-              <label htmlFor="decline-reason">Reason for declining</label>
+              <label htmlFor="decline-reason">
+                Reason for declining (required)
+              </label>
               <textarea
                 id="decline-reason"
                 className="editor-textarea"
@@ -644,7 +669,7 @@ export function AnnouncementManagement({
                   setDeclineError(null)
                 }}
                 rows={4}
-                placeholder="Explain what needs to change before this can be published."
+                placeholder="Explain what needs to change, or why this should not be posted."
               />
             </div>
 
@@ -660,7 +685,8 @@ export function AnnouncementManagement({
                 className="btn btn-danger"
                 onClick={() => void handleDecline()}
               >
-                Decline announcement
+                <XCircle aria-hidden="true" />
+                Decline and return to publisher
               </button>
               <button
                 type="button"

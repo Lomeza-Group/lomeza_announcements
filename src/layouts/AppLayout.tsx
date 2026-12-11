@@ -9,7 +9,6 @@ import { AnnouncementEditor } from '../features/announcements/AnnouncementEditor
 import { AnnouncementFeed } from '../features/announcements/AnnouncementFeed'
 import { AnnouncementManagement } from '../features/announcements/AnnouncementManagement'
 import { AnnouncementsProvider } from '../features/announcements/AnnouncementsProvider'
-import { MyAcknowledgements } from '../features/announcements/MyAcknowledgements'
 import { Dashboard } from '../features/dashboard/Dashboard'
 import { useEmployees } from '../features/employees/employeesContext'
 import { EmployeesProvider } from '../features/employees/EmployeesProvider'
@@ -25,7 +24,6 @@ import type { AppView } from './navigation'
 function isViewAllowed(view: AppView, employee: EmployeeProfile): boolean {
   switch (view) {
     case 'dashboard':
-    case 'acknowledgements':
       return canAccessEmployeeOverview(employee)
     case 'manage':
     case 'create':
@@ -127,9 +125,6 @@ function AppShell({ employee }: { employee: EmployeeProfile }) {
           )}
           {activeView === 'announcements' && (
             <AnnouncementFeed employee={effectiveEmployee} />
-          )}
-          {activeView === 'acknowledgements' && (
-            <MyAcknowledgements employee={effectiveEmployee} />
           )}
           {activeView === 'manage' && (
             <AnnouncementManagement employee={effectiveEmployee} />

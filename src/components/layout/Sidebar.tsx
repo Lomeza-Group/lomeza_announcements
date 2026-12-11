@@ -45,7 +45,7 @@ export function Sidebar({
   const mainItems = canAccessEmployeeOverview(employee)
     ? MAIN_NAV
     : MAIN_NAV.filter(
-        (item) => item.view !== 'dashboard' && item.view !== 'acknowledgements',
+        (item) => item.view !== 'dashboard',
       )
   const groups: { title: string; items: NavItem[] }[] = [
     { title: 'Main', items: mainItems },
