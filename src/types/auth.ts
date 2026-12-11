@@ -12,7 +12,6 @@ export interface EmployeeProfile {
   roleLabel?: string
 }
 
-
 export interface AuthContextValue {
   user: User | null
   session: Session | null

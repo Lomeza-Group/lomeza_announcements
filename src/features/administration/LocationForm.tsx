@@ -84,6 +84,7 @@ export function LocationForm({
       setError('An unexpected error occurred. Please try again.')
     } finally {
       setIsSaving(false)
+      setIsSaving(false)
     }
   }
 

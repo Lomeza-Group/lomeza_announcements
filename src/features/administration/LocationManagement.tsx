@@ -127,8 +127,8 @@ export function LocationManagement({
 
     try {
       const result = isEdit
-        ? await updateLocation(formState.id, input)
-        : await createLocation(input)
+        ? await await updateLocation(formState.id, input)
+        : await await createLocation(input)
 
       if (result.success) {
         setNotice({
@@ -160,42 +160,25 @@ export function LocationManagement({
     setIsChangingStatus(true)
 
     try {
-      const result = await setLocationActive(deactivating.id, false)
+      const result = await await setLocationActive(deactivating.id, false)
 
-      if (result.success) {
-        setNotice({
-          type: 'success',
-          message: `${deactivating.name} has been deactivated.`,
-        })
-
-        setDeactivating(null)
-      } else {
-        setNotice({
-          type: 'error',
-          message: result.error ?? 'Unable to deactivate location.',
-        })
-      }
-    } catch (error) {
-      console.error('[Lomeza locations] deactivation failed', error)
-
+    if (result.success) {
+      setNotice({
+        type: 'success',
+        message: `${deactivating.name} has been deactivated.`,
+      })
+    } else {
       setNotice({
         type: 'error',
-        message: 'An unexpected error occurred while deactivating the location.',
+        message: result.error ?? 'Unable to deactivate location.',
       })
-    } finally {
-      setIsChangingStatus(false)
     }
+
+    setDeactivating(null)
   }
 
   const reactivate = async (location: LocationRecord) => {
-    if (isChangingStatus) {
-      return
-    }
-
-    setIsChangingStatus(true)
-
-    try {
-      const result = await setLocationActive(location.id, true)
+    const result = await setLocationActive(location.id, true)
 
       if (result.success) {
         setNotice({
@@ -430,7 +413,7 @@ export function LocationManagement({
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => void reactivate(location)}
+                      onClick={() => void void reactivate(location)}
                       disabled={isChangingStatus}
                     >
                       <Power aria-hidden="true" />
@@ -504,7 +487,7 @@ export function LocationManagement({
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() => void confirmDeactivate()}
+                      onClick={() => void () => void confirmDeactivate()()}
                       disabled={isChangingStatus}
                     >
                       {isChangingStatus ? 'Please wait...' : 'Deactivate'}

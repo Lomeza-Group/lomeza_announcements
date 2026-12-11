@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { EmployeeProfile } from '../../types/auth'
-import { canApproveAnnouncements } from '../../utils/roles'
 import { isDemoModeEnabled } from '../demo/demoMode'
 import { useEmployees } from '../employees/employeesContext'
+import { ALL_LOCATIONS } from '../locations/locationTypes'
 import { useLocations } from '../locations/locationsContext'
 import { isAnnouncementAuthor } from './approval'
 import { AnnouncementsContext } from './announcementsContext'
@@ -12,15 +12,6 @@ import type {
   AnnouncementsContextValue,
   PersonalAcknowledgement,
 } from './announcementsContext'
-import { mockAcknowledgements } from './mockAcknowledgements'
-import { mockAnnouncements } from './mockAnnouncements'
-import {
-  buildPollFromDraft,
-  generatePollResponseId,
-  normalizePollClosesAt,
-  validatePollDraft,
-  validatePollVote,
-} from './pollUtils'
 import { isEmployeeExcluded, isExpired } from './targeting'
 import type {
   AcknowledgeResult,
@@ -29,12 +20,55 @@ import type {
   AnnouncementAcknowledgement,
   AnnouncementAttachment,
   AnnouncementDraft,
+  AnnouncementPriority,
   AnnouncementStatus,
-  PollVoteResult,
 } from './types'
 
-function generateId(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+const ANNOUNCEMENT_FILES_BUCKET = 'announcement-files'
+
+interface AnnouncementRow {
+  id: string
+  title: string
+  content: string
+  category: string
+  priority: string
+  status: string
+  acknowledgement_enabled: boolean
+  published_at: string | null
+  expires_at: string | null
+  author_id: string
+  created_at: string
+  updated_at: string
+  cover_image_path: string | null
+  cover_image_alt: string | null
+}
+
+interface AttachmentRow {
+  id: string
+  announcement_id: string
+  file_name: string
+  file_path: string
+  file_type: string
+  file_size: number
+  uploaded_by: string | null
+  created_at: string
+}
+
+interface TargetRow {
+  announcement_id: string
+  location_id: string | null
+}
+
+interface ExclusionRow {
+  announcement_id: string
+  employee_id: string
+}
+
+interface AcknowledgementRow {
+  id: string
+  announcement_id: string
+  employee_id: string
+  first_opened_at: string
 }
 
 const OK: ActionResult = { success: true, error: null }
@@ -48,29 +82,85 @@ interface AnnouncementsProviderProps {
   children: ReactNode
 }
 
+function targetRowsFor(
+  announcementId: string,
+  targetLocations: string[],
+): Array<{ announcement_id: string; location_id: string | null }> {
+  const locationIds = targetLocations.includes(ALL_LOCATIONS)
+    ? [null]
+    : Array.from(new Set(targetLocations))
+
+  return locationIds.map((locationId) => ({
+    announcement_id: announcementId,
+    location_id: locationId,
+  }))
+}
+
+function safeFileName(fileName: string): string {
+  const cleaned = fileName.replace(/[^a-zA-Z0-9._-]/g, '_')
+  return cleaned.slice(-100) || 'file'
+}
+
+function extensionFor(file: File): string {
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  return extension ? `.${extension}` : ''
+}
+
+async function uploadAnnouncementFile(
+  announcementId: string,
+  file: File,
+  kind: 'cover' | 'attachment',
+): Promise<string> {
+  const path =
+    kind === 'cover'
+      ? `${announcementId}/cover-${crypto.randomUUID()}${extensionFor(file)}`
+      : `${announcementId}/${crypto.randomUUID()}-${safeFileName(file.name)}`
+
+  const { error } = await supabase.storage
+    .from(ANNOUNCEMENT_FILES_BUCKET)
+    .upload(path, file, {
+      contentType: file.type || undefined,
+      upsert: false,
+    })
+
+  if (error) {
+    throw new Error(error.message)
+  }
+
+  return path
+}
+
+async function removeAnnouncementFiles(paths: string[]): Promise<void> {
+  const uniquePaths = Array.from(new Set(paths.filter(Boolean)))
+
+  if (uniquePaths.length === 0) {
+    return
+  }
+
+  const { error } = await supabase.storage
+    .from(ANNOUNCEMENT_FILES_BUCKET)
+    .remove(uniquePaths)
+
+  if (error) {
+    console.error('[Lomeza announcements] file cleanup failed', {
+      message: error.message,
+    })
+  }
+}
+
 /** In-memory provider used in demo mode. Real mode uses SupabaseAnnouncementsProvider. */
 export function AnnouncementsProvider({
   employee,
   children,
 }: AnnouncementsProviderProps) {
-  const { getEmployeeById } = useEmployees()
+  const { employees, getEmployeeById } = useEmployees()
   const { isEmployeeTargeted } = useLocations()
   const canApprove = canApproveAnnouncements(employee)
 
-  const [announcements, setAnnouncements] = useState<Announcement[]>(() =>
-    isDemoModeEnabled
-      ? mockAnnouncements.map((announcement) => ({
-          ...announcement,
-          attachments: [],
-          coverImageFile: null,
-          excludedEmployeeIds: announcement.excludedEmployeeIds ?? [],
-          poll: announcement.poll ?? null,
-        }))
-      : [],
-  )
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [acknowledgements, setAcknowledgements] = useState<
     AnnouncementAcknowledgement[]
-  >(() => (isDemoModeEnabled ? mockAcknowledgements : []))
+  >([])
 
   const resolveEmployeeLocationId = useCallback(
     (employeeId: string) =>
@@ -79,31 +169,254 @@ export function AnnouncementsProvider({
     [employee, getEmployeeById],
   )
 
+  const loadAnnouncements = useCallback(async () => {
+    const [
+      announcementResult,
+      targetResult,
+      exclusionResult,
+      attachmentResult,
+      acknowledgementResult,
+    ] = await Promise.all([
+      supabase
+        .from('announcements')
+        .select(
+          'id, title, content, category, priority, status, acknowledgement_enabled, published_at, expires_at, author_id, created_at, updated_at, cover_image_path, cover_image_alt',
+        )
+        .order('updated_at', { ascending: false })
+        .returns<AnnouncementRow[]>(),
+      supabase
+        .from('announcement_targets')
+        .select('announcement_id, location_id')
+        .returns<TargetRow[]>(),
+      supabase
+        .from('announcement_employee_exclusions')
+        .select('announcement_id, employee_id')
+        .returns<ExclusionRow[]>(),
+      supabase
+        .from('announcement_attachments')
+        .select(
+          'id, announcement_id, file_name, file_path, file_type, file_size, uploaded_by, created_at',
+        )
+        .returns<AttachmentRow[]>(),
+      supabase
+        .from('announcement_acknowledgements')
+        .select('id, announcement_id, employee_id, first_opened_at')
+        .returns<AcknowledgementRow[]>(),
+    ])
+
+    const error =
+      announcementResult.error ??
+      targetResult.error ??
+      exclusionResult.error ??
+      attachmentResult.error ??
+      acknowledgementResult.error
+
+    if (error) {
+      console.error('[Lomeza announcements] failed to load announcements', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+      })
+      return
+    }
+
+    const targetsByAnnouncement = new Map<string, Array<string | null>>()
+    const exclusionsByAnnouncement = new Map<string, string[]>()
+    const authorNames = new Map(
+      employees.map((record) => [record.id, record.full_name]),
+    )
+
+    authorNames.set(employee.id, employee.full_name)
+
+    for (const target of targetResult.data ?? []) {
+      const current = targetsByAnnouncement.get(target.announcement_id) ?? []
+      current.push(target.location_id)
+      targetsByAnnouncement.set(target.announcement_id, current)
+    }
+
+    for (const exclusion of exclusionResult.data ?? []) {
+      const current =
+        exclusionsByAnnouncement.get(exclusion.announcement_id) ?? []
+      current.push(exclusion.employee_id)
+      exclusionsByAnnouncement.set(exclusion.announcement_id, current)
+    }
+
+    const attachmentsByAnnouncement = new Map<string, AttachmentRow[]>()
+
+    for (const attachment of attachmentResult.data ?? []) {
+      const current = attachmentsByAnnouncement.get(attachment.announcement_id) ?? []
+      current.push(attachment)
+      attachmentsByAnnouncement.set(attachment.announcement_id, current)
+    }
+
+    const filePaths = Array.from(
+      new Set(
+        [
+          ...(announcementResult.data ?? [])
+            .map((announcement) => announcement.cover_image_path)
+            .filter((path): path is string => Boolean(path)),
+          ...(attachmentResult.data ?? []).map(
+            (attachment) => attachment.file_path,
+          ),
+        ].filter(Boolean),
+      ),
+    )
+
+    const signedUrls = new Map<string, string>()
+
+    if (filePaths.length > 0) {
+      const { data: signedFiles, error: signedError } = await supabase.storage
+        .from(ANNOUNCEMENT_FILES_BUCKET)
+        .createSignedUrls(filePaths, 60 * 60 * 24)
+
+      if (signedError) {
+        console.error('[Lomeza announcements] signed URL creation failed', {
+          message: signedError.message,
+        })
+      } else {
+        for (const file of signedFiles ?? []) {
+          if (file.signedUrl && file.path) {
+            signedUrls.set(file.path, file.signedUrl)
+          }
+        }
+      }
+    }
+
+    setAnnouncements(
+      (announcementResult.data ?? []).map((announcement) => {
+        const targetLocationIds =
+          targetsByAnnouncement.get(announcement.id) ?? []
+        const targetLocations = targetLocationIds.some(
+          (locationId) => locationId === null,
+        )
+          ? [ALL_LOCATIONS]
+          : (targetLocationIds.filter(
+              (locationId): locationId is string => Boolean(locationId),
+            ) as string[])
+
+        return {
+          id: announcement.id,
+          title: announcement.title,
+          content: announcement.content,
+          category: announcement.category,
+          priority: announcement.priority as AnnouncementPriority,
+          status: announcement.status as AnnouncementStatus,
+          acknowledgementEnabled: announcement.acknowledgement_enabled,
+          publishedAt: announcement.published_at,
+          expiresAt: announcement.expires_at,
+          targetLocations,
+          excludedEmployeeIds:
+            exclusionsByAnnouncement.get(announcement.id) ?? [],
+          author:
+            authorNames.get(announcement.author_id) ??
+            'Lomeza Mining Services',
+          read: false,
+          updatedAt: announcement.updated_at,
+          attachments: (attachmentsByAnnouncement.get(announcement.id) ?? []).map(
+            (attachment) => ({
+              id: attachment.id,
+              announcementId: attachment.announcement_id,
+              fileName: attachment.file_name,
+              fileType: attachment.file_type,
+              fileSize: Number(attachment.file_size),
+              uploadedBy: attachment.uploaded_by ?? '',
+              createdAt: attachment.created_at,
+              filePath: attachment.file_path,
+              file: null,
+              previewUrl: signedUrls.get(attachment.file_path) ?? null,
+            }),
+          ),
+          coverImagePath: announcement.cover_image_path,
+          coverImageAlt: announcement.cover_image_alt,
+          coverImageFile: null,
+          coverImagePreviewUrl: announcement.cover_image_path
+            ? (signedUrls.get(announcement.cover_image_path) ?? null)
+            : null,
+        }
+      }),
+    )
+
+    setAcknowledgements(acknowledgementResult.data ?? [])
+  }, [employee.full_name, employee.id, employees])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadAnnouncements()
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [loadAnnouncements])
+
+  const replaceTargets = useCallback(
+    async (announcementId: string, targetLocations: string[]) => {
+      const { error: deleteError } = await supabase
+        .from('announcement_targets')
+        .delete()
+        .eq('announcement_id', announcementId)
+
+      if (deleteError) {
+        throw new Error(deleteError.message)
+      }
+
+      const rows = targetRowsFor(announcementId, targetLocations)
+
+      if (rows.length === 0) {
+        return
+      }
+
+      const { error: insertError } = await supabase
+        .from('announcement_targets')
+        .insert(rows)
+
+      if (insertError) {
+        throw new Error(insertError.message)
+      }
+    },
+    [],
+  )
+
+  const replaceExclusions = useCallback(
+    async (announcementId: string, excludedEmployeeIds: string[]) => {
+      const { error: deleteError } = await supabase
+        .from('announcement_employee_exclusions')
+        .delete()
+        .eq('announcement_id', announcementId)
+
+      if (deleteError) {
+        throw new Error(deleteError.message)
+      }
+
+      const uniqueIds = Array.from(new Set(excludedEmployeeIds))
+
+      if (uniqueIds.length === 0) {
+        return
+      }
+
+      const { error: insertError } = await supabase
+        .from('announcement_employee_exclusions')
+        .insert(
+          uniqueIds.map((employeeId) => ({
+            announcement_id: announcementId,
+            employee_id: employeeId,
+          })),
+        )
+
+      if (insertError) {
+        throw new Error(insertError.message)
+      }
+    },
+    [],
+  )
+
   const createAnnouncement = useCallback(
-    (
+    async (
       draft: AnnouncementDraft,
       author: string,
-      requestedStatus: AnnouncementStatus = 'draft',
+      status: AnnouncementStatus = 'draft',
       attachments: AnnouncementAttachment[] = [],
     ) => {
       const now = new Date().toISOString()
       const id = generateId('ann')
-
-      // Only an admin can create something that is already published.
-      // Publishers may start a draft or submit straight for approval.
-      let status: AnnouncementStatus = requestedStatus
-
-      if (status === 'published' && !canApprove) {
-        status = 'draft'
-      }
-
-      if (
-        status !== 'draft' &&
-        status !== 'published' &&
-        status !== 'pending_approval'
-      ) {
-        status = 'draft'
-      }
 
       const pollValidation = draft.poll
         ? validatePollDraft(draft.poll)
@@ -120,11 +433,6 @@ export function AnnouncementsProvider({
         publishedAt: status === 'published' ? now : null,
         expiresAt: null,
         author,
-        authorId: employee.id,
-        authorEmail: employee.company_email,
-        submittedAt: status === 'pending_approval' ? now : null,
-        approvedBy: status === 'published' ? employee.full_name : null,
-        approvedAt: status === 'published' ? now : null,
         read: true,
         updatedAt: now,
         attachments: attachments.map((attachment) => ({
@@ -141,46 +449,20 @@ export function AnnouncementsProvider({
       setAnnouncements((current) => [announcement, ...current])
       return id
     },
-    [canApprove, employee],
+    [],
   )
 
   const updateAnnouncement = useCallback(
-    (
+    async (
       id: string,
       draft: AnnouncementDraft,
       status?: AnnouncementStatus,
       attachments?: AnnouncementAttachment[],
-    ) => {
-      const now = new Date().toISOString()
-      const currentAnnouncement = announcements.find(
+    ): Promise<void> => {
+      const current = announcements.find(
         (announcement) => announcement.id === id,
       )
-
-      if (!currentAnnouncement) {
-        return
-      }
-
-      // Publishers can only change their own drafts and rejected posts.
-      // Once a post is pending, under review, or live, only an admin may edit.
-      if (!canApprove) {
-        const ownsIt = isAnnouncementAuthor(currentAnnouncement, employee)
-        const editable =
-          currentAnnouncement.status === 'draft' ||
-          currentAnnouncement.status === 'rejected'
-
-        if (!ownsIt || !editable) {
-          return
-        }
-      }
-
-      // Publishers can never set a post to published, even by calling this directly.
-      let requestedStatus = status
-
-      if (requestedStatus === 'published' && !canApprove) {
-        requestedStatus = undefined
-      }
-
-      let nextAttachments = currentAnnouncement.attachments
+      let nextAttachments = currentAnnouncement?.attachments
 
       if (attachments) {
         nextAttachments = attachments.map((attachment) => ({
@@ -188,18 +470,23 @@ export function AnnouncementsProvider({
           announcementId: id,
         }))
 
-        const keptIds = new Set(
-          nextAttachments.map((attachment) => attachment.id),
-        )
+        if (currentAnnouncement) {
+          const keptIds = new Set(
+            nextAttachments.map((attachment) => attachment.id),
+          )
 
-        for (const previous of currentAnnouncement.attachments) {
-          if (!keptIds.has(previous.id) && previous.previewUrl) {
-            URL.revokeObjectURL(previous.previewUrl)
+          for (const previous of currentAnnouncement.attachments) {
+            if (!keptIds.has(previous.id) && previous.previewUrl) {
+              URL.revokeObjectURL(previous.previewUrl)
+            }
           }
         }
       }
 
-      if (draft.coverImagePreviewUrl !== undefined) {
+      if (
+        currentAnnouncement &&
+        draft.coverImagePreviewUrl !== undefined
+      ) {
         const nextCoverPreview = draft.coverImagePreviewUrl ?? null
 
         if (
@@ -210,7 +497,7 @@ export function AnnouncementsProvider({
         }
       }
 
-      const currentPoll = currentAnnouncement.poll ?? null
+      const currentPoll = currentAnnouncement?.poll ?? null
       let nextPoll = currentPoll
 
       if (draft.poll === null) {
@@ -231,20 +518,13 @@ export function AnnouncementsProvider({
         }
       }
 
-      // An admin changing someone else's post is recorded as "edited by".
-      const adminEditedSomeoneElse =
-        canApprove && !isAnnouncementAuthor(currentAnnouncement, employee)
-
       setAnnouncements((current) =>
         current.map((announcement) => {
           if (announcement.id !== id) {
             return announcement
           }
 
-          const nextStatus = requestedStatus ?? announcement.status
-          const isNewSubmission =
-            nextStatus === 'pending_approval' &&
-            announcement.status !== 'pending_approval'
+          const nextStatus = status ?? announcement.status
 
           return {
             ...announcement,
@@ -254,19 +534,8 @@ export function AnnouncementsProvider({
               nextStatus === 'published'
                 ? (announcement.publishedAt ?? now)
                 : announcement.publishedAt,
-            submittedAt: isNewSubmission ? now : announcement.submittedAt,
-            rejectionReason: isNewSubmission
-              ? null
-              : announcement.rejectionReason,
-            rejectedBy: isNewSubmission ? null : announcement.rejectedBy,
-            lastEditedBy: adminEditedSomeoneElse
-              ? employee.full_name
-              : announcement.lastEditedBy,
-            lastEditedAt: adminEditedSomeoneElse
-              ? now
-              : announcement.lastEditedAt,
             updatedAt: now,
-            attachments: nextAttachments,
+            attachments: nextAttachments ?? announcement.attachments,
             coverImagePath:
               draft.coverImagePath !== undefined
                 ? draft.coverImagePath
@@ -288,7 +557,7 @@ export function AnnouncementsProvider({
         }),
       )
     },
-    [announcements, canApprove, employee],
+    [announcements],
   )
 
   const announcementsRef = useRef(announcements)
@@ -413,45 +682,36 @@ export function AnnouncementsProvider({
     },
     [
       announcements,
-      employee,
-      resolveEmployeeLocationId,
-      isEmployeeTargeted,
+      employee.id,
+      loadAnnouncements,
+      replaceExclusions,
+      replaceTargets,
     ],
   )
 
-  // Direct publish is for admins only (drafts). Everyone else goes through approval.
-  const publishAnnouncement = useCallback(
-    (id: string) => {
-      if (!canApprove) {
-        return
-      }
+  const publishAnnouncement = useCallback((id: string) => {
+    const now = new Date().toISOString()
 
-      const now = new Date().toISOString()
-
-      setAnnouncements((current) =>
-        current.map((announcement) =>
-          announcement.id === id && announcement.status === 'draft'
-            ? {
-                ...announcement,
-                status: 'published',
-                publishedAt: announcement.publishedAt ?? now,
-                approvedBy: employee.full_name,
-                approvedAt: now,
-                updatedAt: now,
-              }
-            : announcement,
-        ),
-      )
-    },
-    [canApprove, employee],
-  )
+    setAnnouncements((current) =>
+      current.map((announcement) =>
+        announcement.id === id && announcement.status !== 'archived'
+          ? {
+              ...announcement,
+              status: 'published',
+              publishedAt: announcement.publishedAt ?? now,
+              updatedAt: now,
+            }
+          : announcement,
+      ),
+    )
+  }, [])
 
   const archiveAnnouncement = useCallback((id: string) => {
     const now = new Date().toISOString()
 
     setAnnouncements((current) =>
       current.map((announcement) =>
-        announcement.id === id && announcement.status === 'published'
+        announcement.id === id
           ? { ...announcement, status: 'archived', updatedAt: now }
           : announcement,
       ),
@@ -468,8 +728,6 @@ export function AnnouncementsProvider({
               ...announcement,
               status: 'draft',
               publishedAt: null,
-              approvedBy: null,
-              approvedAt: null,
               updatedAt: now,
             }
           : announcement,
@@ -477,186 +735,8 @@ export function AnnouncementsProvider({
     )
   }, [])
 
-  // ---------------- Approval workflow ----------------
-
-  const submitForApproval = useCallback(
-    (id: string): ActionResult => {
-      const announcement = announcements.find((item) => item.id === id)
-
-      if (!announcement) {
-        return fail('Announcement not found.')
-      }
-
-      if (!isAnnouncementAuthor(announcement, employee) && !canApprove) {
-        return fail('Only the publisher can send this announcement for approval.')
-      }
-
-      if (announcement.status !== 'draft' && announcement.status !== 'rejected') {
-        return fail('Only drafts or rejected announcements can be sent for approval.')
-      }
-
-      if (announcement.targetLocations.length === 0) {
-        return fail('Select a target audience before sending for approval.')
-      }
-
-      const now = new Date().toISOString()
-
-      setAnnouncements((current) =>
-        current.map((item) =>
-          item.id === id &&
-          (item.status === 'draft' || item.status === 'rejected')
-            ? {
-                ...item,
-                status: 'pending_approval',
-                submittedAt: now,
-                rejectionReason: null,
-                rejectedBy: null,
-                updatedAt: now,
-              }
-            : item,
-        ),
-      )
-
-      return OK
-    },
-    [announcements, canApprove, employee],
-  )
-
-  const withdrawSubmission = useCallback(
-    (id: string): ActionResult => {
-      const announcement = announcements.find((item) => item.id === id)
-
-      if (!announcement) {
-        return fail('Announcement not found.')
-      }
-
-      if (!isAnnouncementAuthor(announcement, employee)) {
-        return fail('Only the publisher can withdraw this announcement.')
-      }
-
-      if (announcement.status === 'editing') {
-        return fail('An admin is already editing this announcement, so it can no longer be withdrawn.')
-      }
-
-      if (announcement.status !== 'pending_approval') {
-        return fail('Only announcements pending approval can be withdrawn.')
-      }
-
-      const now = new Date().toISOString()
-
-      setAnnouncements((current) =>
-        current.map((item) =>
-          item.id === id && item.status === 'pending_approval'
-            ? { ...item, status: 'draft', submittedAt: null, updatedAt: now }
-            : item,
-        ),
-      )
-
-      return OK
-    },
-    [announcements, employee],
-  )
-
-  const startEditing = useCallback(
-    (id: string): ActionResult => {
-      if (!canApprove) {
-        return fail('Only an admin can edit a submitted announcement.')
-      }
-
-      const now = new Date().toISOString()
-
-      setAnnouncements((current) =>
-        current.map((item) =>
-          item.id === id && item.status === 'pending_approval'
-            ? {
-                ...item,
-                status: 'editing',
-                editingBy: employee.full_name,
-                editingByEmail: employee.company_email,
-                updatedAt: now,
-              }
-            : item,
-        ),
-      )
-
-      return OK
-    },
-    [canApprove, employee],
-  )
-
-  const approveAnnouncement = useCallback(
-    (id: string): ActionResult => {
-      if (!canApprove) {
-        return fail('Only an admin can approve announcements.')
-      }
-
-      const now = new Date().toISOString()
-
-      setAnnouncements((current) =>
-        current.map((item) =>
-          item.id === id &&
-          (item.status === 'pending_approval' || item.status === 'editing')
-            ? {
-                ...item,
-                status: 'published',
-                publishedAt: item.publishedAt ?? now,
-                approvedBy: employee.full_name,
-                approvedAt: now,
-                editingBy: null,
-                editingByEmail: null,
-                rejectionReason: null,
-                rejectedBy: null,
-                updatedAt: now,
-              }
-            : item,
-        ),
-      )
-
-      return OK
-    },
-    [canApprove, employee],
-  )
-
-  const rejectAnnouncement = useCallback(
-    (id: string, reason: string): ActionResult => {
-      if (!canApprove) {
-        return fail('Only an admin can reject announcements.')
-      }
-
-      const trimmed = reason.trim()
-
-      if (!trimmed) {
-        return fail('Enter a reason so the publisher knows what to change.')
-      }
-
-      const now = new Date().toISOString()
-
-      setAnnouncements((current) =>
-        current.map((item) =>
-          item.id === id &&
-          (item.status === 'pending_approval' || item.status === 'editing')
-            ? {
-                ...item,
-                status: 'rejected',
-                rejectedBy: employee.full_name,
-                rejectionReason: trimmed,
-                editingBy: null,
-                editingByEmail: null,
-                updatedAt: now,
-              }
-            : item,
-        ),
-      )
-
-      return OK
-    },
-    [canApprove, employee],
-  )
-
-  // ---------------- Acknowledgements ----------------
-
   const acknowledgeAnnouncement = useCallback(
-    (announcementId: string): AcknowledgeResult => {
+    async (announcementId: string): Promise<AcknowledgeResult> => {
       const announcement = announcements.find(
         (item) => item.id === announcementId,
       )
@@ -702,38 +782,37 @@ export function AnnouncementsProvider({
         return { success: true, error: null }
       }
 
-      const now = new Date().toISOString()
+      const { data, error } = await supabase
+        .from('announcement_acknowledgements')
+        .insert({
+          announcement_id: announcementId,
+          employee_id: employee.id,
+        })
+        .select('id, announcement_id, employee_id, first_opened_at')
+        .single()
 
-      setAcknowledgements((current) => {
-        if (
-          current.some(
-            (item) =>
-              item.announcement_id === announcementId &&
-              item.employee_id === employee.id,
-          )
-        ) {
-          return current
+      if (error) {
+        if (error.code === '23505') {
+          await loadAnnouncements()
+          return { success: true, error: null }
         }
 
-        return [
-          ...current,
-          {
-            id: generateId('ack'),
-            announcement_id: announcementId,
-            employee_id: employee.id,
-            first_opened_at: now,
-          },
-        ]
-      })
+        return { success: false, error: error.message }
+      }
+
+      if (data) {
+        setAcknowledgements((current) => [...current, data])
+      }
 
       return { success: true, error: null }
     },
     [
-      announcements,
       acknowledgements,
-      employee,
-      resolveEmployeeLocationId,
+      announcements,
+      employee.id,
       isEmployeeTargeted,
+      loadAnnouncements,
+      resolveEmployeeLocationId,
     ],
   )
 
@@ -772,7 +851,10 @@ export function AnnouncementsProvider({
           announcement.status === 'published' &&
           announcement.acknowledgementEnabled &&
           !isExpired(announcement.expiresAt) &&
-          isEmployeeTargeted(announcement.targetLocations, employeeLocationId) &&
+          isEmployeeTargeted(
+            announcement.targetLocations,
+            employeeLocationId,
+          ) &&
           !isEmployeeExcluded(announcement.excludedEmployeeIds, employeeId) &&
           !acknowledgements.some(
             (item) =>
@@ -781,7 +863,12 @@ export function AnnouncementsProvider({
           ),
       )
     },
-    [announcements, acknowledgements, resolveEmployeeLocationId, isEmployeeTargeted],
+    [
+      acknowledgements,
+      announcements,
+      isEmployeeTargeted,
+      resolveEmployeeLocationId,
+    ],
   )
 
   const getAcknowledgementOverview = useCallback(
@@ -822,7 +909,12 @@ export function AnnouncementsProvider({
 
       return { pending, completed, total: pending.length + completed.length }
     },
-    [announcements, acknowledgements, resolveEmployeeLocationId, isEmployeeTargeted],
+    [
+      acknowledgements,
+      announcements,
+      isEmployeeTargeted,
+      resolveEmployeeLocationId,
+    ],
   )
 
   const value = useMemo<AnnouncementsContextValue>(
@@ -845,28 +937,26 @@ export function AnnouncementsProvider({
       getAcknowledgements,
       getPendingAcknowledgements,
       getAcknowledgementOverview,
-      castPollVote,
     }),
     [
-      announcements,
       acknowledgements,
       createAnnouncement,
       updateAnnouncement,
       publishAnnouncement,
       archiveAnnouncement,
       returnToDraft,
-      submitForApproval,
-      withdrawSubmission,
-      startEditing,
-      approveAnnouncement,
-      rejectAnnouncement,
       acknowledgeAnnouncement,
-      hasAcknowledged,
+      announcements,
+      archiveAnnouncement,
+      createAnnouncement,
       getAcknowledgementCount,
+      getAcknowledgementOverview,
       getAcknowledgements,
       getPendingAcknowledgements,
-      getAcknowledgementOverview,
-      castPollVote,
+      hasAcknowledged,
+      publishAnnouncement,
+      returnToDraft,
+      updateAnnouncement,
     ],
   )
 

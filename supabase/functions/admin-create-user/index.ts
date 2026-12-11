@@ -141,7 +141,7 @@ Deno.serve(async (request) => {
     },
   })
 
-  const { data: location, error: locationError } = await adminClient
+  const { data: location, error: locationError } = await callerClient
     .from('locations')
     .select('id, code, name, is_active, is_assignable')
     .eq('code', locationCode)
@@ -152,7 +152,9 @@ Deno.serve(async (request) => {
       code: locationError.code,
       message: locationError.message,
     })
-    return json(500, { error: 'Unable to validate the location.' })
+    return json(500, {
+      error: `Unable to validate the location: ${locationError.message}`,
+    })
   }
 
   if (!location || !location.is_active || !location.is_assignable) {
@@ -161,7 +163,7 @@ Deno.serve(async (request) => {
     })
   }
 
-  const { data: roleRows, error: roleError } = await adminClient
+  const { data: roleRows, error: roleError } = await callerClient
     .from('roles')
     .select('id, code')
     .in('code', requestedRoles)
@@ -186,7 +188,7 @@ Deno.serve(async (request) => {
   }
 
   const { data: existingEmployee, error: existingEmployeeError } =
-    await adminClient
+    await callerClient
       .from('employees')
       .select('id')
       .ilike('company_email', email)
@@ -262,7 +264,7 @@ Deno.serve(async (request) => {
       .filter((role) => extraRoles.includes(role.code))
       .map((role) => role.id)
 
-    const { error: extraRoleError } = await adminClient
+    const { error: extraRoleError } = await callerClient
       .from('employee_roles')
       .insert(
         extraRoleIds.map((roleId) => ({

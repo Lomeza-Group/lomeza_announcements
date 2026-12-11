@@ -14,7 +14,6 @@ import { formatDate, getExcerpt } from '../../utils/format'
 import { useLocations } from '../locations/locationsContext'
 import { AnnouncementCover } from './AnnouncementCover'
 import { AttachmentPreview } from './AttachmentPreview'
-import { PollBlock } from './PollBlock'
 import { useAnnouncements } from './announcementsContext'
 import type { Announcement } from './types'
 import { PRIORITY_LABELS } from './types'
@@ -74,14 +73,20 @@ export function AnnouncementCard({
     }
   }
 
-  const openAnnouncement = () => {
+  const openAnnouncement = async () => {
     setIsExpanded(true)
 
     if (!requiresAcknowledgement || acknowledged) {
       return
     }
 
-    void recordAcknowledgement()
+    const result = await acknowledgeAnnouncement(announcement.id)
+
+    if (!result.success) {
+      setAckError(result.error)
+    } else {
+      setAckError(null)
+    }
   }
 
   const toggleExpanded = () => {
@@ -90,7 +95,7 @@ export function AnnouncementCard({
       return
     }
 
-    openAnnouncement()
+    void openAnnouncement()
   }
 
   const handleCardClick = (event: MouseEvent<HTMLElement>) => {
@@ -104,7 +109,7 @@ export function AnnouncementCard({
       return
     }
 
-    openAnnouncement()
+    void openAnnouncement()
   }
 
   const handleCardKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -114,12 +119,18 @@ export function AnnouncementCard({
 
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      openAnnouncement()
+      void openAnnouncement()
     }
   }
 
-  const retryAcknowledgement = () => {
-    void recordAcknowledgement()
+  const retryAcknowledgement = async () => {
+    const result = await acknowledgeAnnouncement(announcement.id)
+
+    if (result.success) {
+      setAckError(null)
+    } else {
+      setAckError(result.error)
+    }
   }
 
   return (
@@ -187,18 +198,13 @@ export function AnnouncementCard({
             <AttachmentPreview attachments={announcement.attachments} />
           )}
 
-          {announcement.poll && (
-            <PollBlock announcement={announcement} employee={employee} />
-          )}
-
           {ackError && (
             <div className="inline-ack-error" role="alert">
               <span>{ackError}</span>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={retryAcknowledgement}
-                disabled={isAcknowledging}
+                onClick={() => void retryAcknowledgement()}
               >
                 {isAcknowledging ? 'Retrying...' : 'Retry'}
               </button>

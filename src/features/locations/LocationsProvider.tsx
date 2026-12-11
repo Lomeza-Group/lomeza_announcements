@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
-import { isDemoModeEnabled } from '../demo/demoMode'
 import { useEmployees } from '../employees/employeesContext'
 import { LocationsContext } from './locationsContext'
 import type { LocationsContextValue } from './locationsContext'
@@ -18,7 +17,6 @@ import type {
 } from './locationTypes'
 import {
   ALL_LOCATIONS,
-  INITIAL_LOCATIONS,
   normalizeLocationCode,
 } from './locationTypes'
 
@@ -32,64 +30,48 @@ interface LocationRow {
   created_at: string
 }
 
-function generateLocationId(): string {
-  return `loc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-}
-
 export function LocationsProvider({ children }: { children: ReactNode }) {
   const { employees } = useEmployees()
-  const [locations, setLocations] = useState<LocationRecord[]>(() =>
-    isDemoModeEnabled ? INITIAL_LOCATIONS : [],
-  )
+  const [locations, setLocations] = useState<LocationRecord[]>([])
 
-  useEffect(() => {
-    if (isDemoModeEnabled) {
+  const loadLocations = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('locations')
+      .select(
+        'id, name, code, parent_id, is_assignable, is_active, created_at',
+      )
+      .order('name')
+      .returns<LocationRow[]>()
+
+    if (error) {
+      console.error('[Lomeza locations] failed to load locations', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+      })
       return
     }
 
-    let cancelled = false
-
-    async function loadLocations() {
-      const { data, error } = await supabase
-        .from('locations')
-        .select(
-          'id, name, code, parent_id, is_assignable, is_active, created_at',
-        )
-        .order('name')
-        .returns<LocationRow[]>()
-
-      if (cancelled) {
-        return
-      }
-
-      if (error) {
-        console.error('[Lomeza locations] failed to load locations', {
-          message: error.message,
-          code: error.code,
-          details: error.details,
-        })
-        return
-      }
-
-      setLocations(
-        (data ?? []).map((location) => ({
-          id: location.id,
-          name: location.name,
-          code: location.code,
-          parent_id: location.parent_id,
-          is_assignable: location.is_assignable,
-          is_active: location.is_active,
-          created_at: location.created_at,
-        })),
-      )
-    }
-
-    void loadLocations()
-
-    return () => {
-      cancelled = true
-    }
+    setLocations(
+      (data ?? []).map((location) => ({
+        id: location.id,
+        name: location.name,
+        code: location.code,
+        parent_id: location.parent_id,
+        is_assignable: location.is_assignable,
+        is_active: location.is_active,
+        created_at: location.created_at,
+      })),
+    )
   }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadLocations()
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [loadLocations])
 
   const getLocationById = useCallback(
     (id: string) => locations.find((location) => location.id === id),
@@ -135,26 +117,31 @@ export function LocationsProvider({ children }: { children: ReactNode }) {
         return { success: false, error }
       }
 
-      const now = new Date().toISOString()
+      const { error: insertError } = await supabase
+        .from('locations')
+        .insert({
+          name: input.name.trim(),
+          code: normalizeLocationCode(input.code),
+          parent_id: input.parent_id,
+          is_assignable: input.is_assignable,
+          is_active: input.is_active,
+        })
 
-      const location: LocationRecord = {
-        id: generateLocationId(),
-        name: input.name.trim(),
-        code: normalizeLocationCode(input.code),
-        parent_id: input.parent_id,
-        is_assignable: input.is_assignable,
-        is_active: input.is_active,
-        created_at: now,
+      if (insertError) {
+        return { success: false, error: insertError.message }
       }
 
-      setLocations((current) => [...current, location])
+      await loadLocations()
       return { success: true, error: null }
     },
-    [validateLocationInput],
+    [loadLocations, validateLocationInput],
   )
 
   const updateLocation = useCallback(
-    async (id: string, input: LocationInput): Promise<LocationResult> => {
+    async (
+      id: string,
+      input: LocationInput,
+    ): Promise<LocationResult> => {
       const error = validateLocationInput(input, id)
 
       if (error) {
@@ -175,28 +162,37 @@ export function LocationsProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setLocations((current) =>
-        current.map((location) =>
-          location.id === id
-            ? {
-                ...location,
-                name: input.name.trim(),
-                code: normalizeLocationCode(input.code),
-                parent_id: input.parent_id,
-                is_assignable: input.is_assignable,
-                is_active: input.is_active,
-              }
-            : location,
-        ),
-      )
+      const { error: updateError } = await supabase
+        .from('locations')
+        .update({
+          name: input.name.trim(),
+          code: normalizeLocationCode(input.code),
+          parent_id: input.parent_id,
+          is_assignable: input.is_assignable,
+          is_active: input.is_active,
+        })
+        .eq('id', id)
 
+      if (updateError) {
+        return { success: false, error: updateError.message }
+      }
+
+      await loadLocations()
       return { success: true, error: null }
     },
-    [validateLocationInput, canDeactivateLocation, locations],
+    [
+      canDeactivateLocation,
+      loadLocations,
+      locations,
+      validateLocationInput,
+    ],
   )
 
   const setLocationActive = useCallback(
-    async (id: string, isActive: boolean): Promise<LocationResult> => {
+    async (
+      id: string,
+      isActive: boolean,
+    ): Promise<LocationResult> => {
       const location = locations.find((item) => item.id === id)
 
       if (!location) {
@@ -211,15 +207,19 @@ export function LocationsProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setLocations((current) =>
-        current.map((item) =>
-          item.id === id ? { ...item, is_active: isActive } : item,
-        ),
-      )
+      const { error } = await supabase
+        .from('locations')
+        .update({ is_active: isActive })
+        .eq('id', id)
 
+      if (error) {
+        return { success: false, error: error.message }
+      }
+
+      await loadLocations()
       return { success: true, error: null }
     },
-    [locations, canDeactivateLocation],
+    [canDeactivateLocation, loadLocations, locations],
   )
 
   const expandTargetIds = useCallback(

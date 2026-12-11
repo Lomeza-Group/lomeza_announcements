@@ -7,7 +7,6 @@ import type {
   AnnouncementAttachment,
   AnnouncementDraft,
   AnnouncementStatus,
-  PollVoteResult,
 } from './types'
 
 export interface PersonalAcknowledgement {
@@ -39,29 +38,19 @@ export interface AnnouncementsContextValue {
     author: string,
     status?: AnnouncementStatus,
     attachments?: AnnouncementAttachment[],
-  ) => MaybePromise<MutationOutcome>
+  ) => Promise<string>
   updateAnnouncement: (
     id: string,
     draft: AnnouncementDraft,
     status?: AnnouncementStatus,
     attachments?: AnnouncementAttachment[],
-  ) => MaybePromise<MutationOutcome>
-  publishAnnouncement: (id: string) => MaybePromise<MutationOutcome>
-  archiveAnnouncement: (id: string) => MaybePromise<MutationOutcome>
-  returnToDraft: (id: string) => MaybePromise<MutationOutcome>
-
-  submitForApproval: (id: string) => MaybePromise<ActionResult>
-  withdrawSubmission: (id: string) => MaybePromise<ActionResult>
-  startEditing: (id: string) => MaybePromise<ActionResult>
-  approveAnnouncement: (id: string) => MaybePromise<ActionResult>
-  rejectAnnouncement: (
-    id: string,
-    reason: string,
-  ) => MaybePromise<ActionResult>
-
+  ) => Promise<void>
+  publishAnnouncement: (id: string) => Promise<AcknowledgeResult>
+  archiveAnnouncement: (id: string) => Promise<AcknowledgeResult>
+  returnToDraft: (id: string) => Promise<AcknowledgeResult>
   acknowledgeAnnouncement: (
-  announcementId: string,
-) => MaybePromise<AcknowledgeResult>
+    announcementId: string,
+  ) => Promise<AcknowledgeResult>
   hasAcknowledged: (announcementId: string, employeeId: string) => boolean
   getAcknowledgementCount: (announcementId: string) => number
   getAcknowledgements: (
@@ -69,10 +58,6 @@ export interface AnnouncementsContextValue {
   ) => AnnouncementAcknowledgement[]
   getPendingAcknowledgements: (employeeId: string) => Announcement[]
   getAcknowledgementOverview: (employeeId: string) => AcknowledgementOverview
-    castPollVote: (
-    announcementId: string,
-    selectedOptionIds: string[],
-  ) => MaybePromise<PollVoteResult>
 }
 
 export const AnnouncementsContext =

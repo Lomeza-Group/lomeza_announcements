@@ -2,7 +2,10 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { AccessState, LoadingScreen } from './components/auth/AccessState'
 import { ChangePassword } from './components/auth/ChangePassword'
+import { DemoAuthProvider } from './components/auth/DemoAuthProvider'
+import { DemoLogin } from './components/auth/DemoLogin'
 import { Login } from './components/auth/Login'
+import { isDemoModeEnabled } from './features/demo/demoMode'
 import {
   getAppBaseUrl,
   getNoticeboardRequest,
@@ -71,9 +74,7 @@ function AppContent() {
     )
   }
 
-  const loginNotice = noticeboardRoute
-    ? NOTICEBOARD_LOGIN_NOTICE
-    : undefined
+  const loginNotice = noticeboardRoute ? NOTICEBOARD_LOGIN_NOTICE : undefined
 
   if (!session) {
     return isLoading ? <LoadingScreen /> : <Login notice={loginNotice} />

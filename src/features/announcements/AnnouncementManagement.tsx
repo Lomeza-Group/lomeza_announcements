@@ -86,7 +86,19 @@ export function AnnouncementManagement({
   const [priority, setPriority] = useState<'all' | AnnouncementPriority>('all')
   const [editor, setEditor] = useState<EditorState>(null)
   const [viewing, setViewing] = useState<Announcement | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [statusError, setStatusError] = useState<string | null>(null)
+
+  const handleStatusChange = async (
+    action: (id: string) => Promise<{ success: boolean; error: string | null }>,
+    announcementId: string,
+  ) => {
+    setStatusError(null)
+    const result = await action(announcementId)
+
+    if (!result.success) {
+      setStatusError(result.error ?? 'Unable to update the announcement.')
+    }
+  }
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase()
@@ -213,11 +225,10 @@ export function AnnouncementManagement({
         </button>
       </div>
 
-      {isApprover && (
-        <ApprovalQueue
-          onView={setViewing}
-          onReviewAndEdit={reviewAndEdit}
-        />
+      {statusError && (
+        <div className="alert alert-error" role="alert">
+          {statusError}
+        </div>
       )}
 
       <div className="management-summary">
@@ -414,16 +425,21 @@ export function AnnouncementManagement({
                     </button>
                   )}
 
-                  {status === 'draft' && isApprover && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => runAction(() => publishAnnouncement(announcement.id))}
-                    >
-                      <Send aria-hidden="true" />
-                      Publish
-                    </button>
-                  )}
+                {announcement.status === 'draft' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() =>
+                      void handleStatusChange(
+                        publishAnnouncement,
+                        announcement.id,
+                      )
+                    }
+                  >
+                    <Send aria-hidden="true" />
+                    Publish
+                  </button>
+                )}
 
                   {status === 'draft' && !isApprover && owner && (
                     <button
@@ -507,31 +523,40 @@ export function AnnouncementManagement({
                     </button>
                   )}
 
-                  {status === 'published' && (owner || isApprover) && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => runAction(() => archiveAnnouncement(announcement.id))}
-                    >
-                      <Archive aria-hidden="true" />
-                      Archive
-                    </button>
-                  )}
+                {announcement.status === 'published' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      void handleStatusChange(
+                        archiveAnnouncement,
+                        announcement.id,
+                      )
+                    }
+                  >
+                    <Archive aria-hidden="true" />
+                    Archive
+                  </button>
+                )}
 
-                  {status === 'archived' && (owner || isApprover) && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => runAction(() => returnToDraft(announcement.id))}
-                    >
-                      <RotateCcw aria-hidden="true" />
-                      Return to draft
-                    </button>
-                  )}
-                </div>
-              </article>
-            )
-          })}
+                {announcement.status === 'archived' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      void handleStatusChange(
+                        returnToDraft,
+                        announcement.id,
+                      )
+                    }
+                  >
+                    <RotateCcw aria-hidden="true" />
+                    Return to draft
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
       ) : (
         <div className="feed-empty">

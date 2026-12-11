@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
-import { mockEmployees } from '../announcements/mockEmployees'
-import { isDemoModeEnabled } from '../demo/demoMode'
 import { EmployeesContext } from './employeesContext'
 import type { EmployeesContextValue } from './employeesContext'
 import type {
@@ -44,25 +42,6 @@ interface LocationRow {
   name: string
 }
 
-function demoEmployeeRecords(): EmployeeRecord[] {
-  const now = Date.now()
-
-  return mockEmployees.map((employee, index) => {
-    const created = new Date(now - (150 - index * 4) * 86_400_000)
-    const updated = new Date(now - (6 + (index % 10)) * 86_400_000)
-
-    return {
-      ...employee,
-      created_at: created.toISOString(),
-      updated_at: updated.toISOString(),
-    }
-  })
-}
-
-function generateEmployeeId(): string {
-  return `emp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-}
-
 interface EmployeesProviderProps {
   currentEmployeeId: string
   children: ReactNode
@@ -72,15 +51,9 @@ export function EmployeesProvider({
   currentEmployeeId,
   children,
 }: EmployeesProviderProps) {
-  const [employees, setEmployees] = useState<EmployeeRecord[]>(() =>
-    isDemoModeEnabled ? demoEmployeeRecords() : [],
-  )
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([])
 
   const loadEmployees = useCallback(async () => {
-    if (isDemoModeEnabled) {
-      return
-    }
-
     const [
       employeesResult,
       employeeRolesResult,
@@ -171,23 +144,9 @@ export function EmployeesProvider({
     return () => window.clearTimeout(timer)
   }, [loadEmployees])
 
-  const addEmployee = useCallback((input: EmployeeInput) => {
-    const now = new Date().toISOString()
-
-    const employee: EmployeeRecord = {
-      ...input,
-      id: generateEmployeeId(),
-      created_at: now,
-      updated_at: now,
-    }
-
-    setEmployees((current) => [employee, ...current])
-    return employee
-  }, [])
-
   const updateEmployee = useCallback(
     async (id: string, input: EmployeeInput): Promise<RoleUpdateResult> => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('employees')
         .update({
           full_name: input.full_name,
@@ -195,6 +154,7 @@ export function EmployeesProvider({
           is_active: input.is_active,
         })
         .eq('id', id)
+        .select('id')
 
       if (error) {
         console.error('[Lomeza employees] update failed', {
@@ -202,6 +162,14 @@ export function EmployeesProvider({
           message: error.message,
         })
         return { success: false, error: error.message }
+      }
+
+      if (!data || data.length === 0) {
+        return {
+          success: false,
+          error:
+            'The employee was not updated. Confirm your admin permissions and that the employee still exists.',
+        }
       }
 
       await loadEmployees()
@@ -212,10 +180,11 @@ export function EmployeesProvider({
 
   const setEmployeeActive = useCallback(
     async (id: string, isActive: boolean): Promise<RoleUpdateResult> => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('employees')
         .update({ is_active: isActive })
         .eq('id', id)
+        .select('id')
 
       if (error) {
         console.error('[Lomeza employees] status update failed', {
@@ -223,6 +192,14 @@ export function EmployeesProvider({
           message: error.message,
         })
         return { success: false, error: error.message }
+      }
+
+      if (!data || data.length === 0) {
+        return {
+          success: false,
+          error:
+            'The employee status was not updated. Confirm your admin permissions.',
+        }
       }
 
       await loadEmployees()
@@ -343,7 +320,6 @@ export function EmployeesProvider({
       employees,
       roleDefinitions: ROLE_DEFINITIONS,
       reloadEmployees: loadEmployees,
-      addEmployee,
       updateEmployee,
       setEmployeeActive,
       getEmployeeById,
@@ -354,7 +330,6 @@ export function EmployeesProvider({
     [
       employees,
       loadEmployees,
-      addEmployee,
       updateEmployee,
       setEmployeeActive,
       getEmployeeById,

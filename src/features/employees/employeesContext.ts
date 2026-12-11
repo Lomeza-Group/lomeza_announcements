@@ -11,7 +11,6 @@ export interface EmployeesContextValue {
   employees: EmployeeRecord[]
   roleDefinitions: RoleDefinition[]
   reloadEmployees: () => Promise<void>
-  addEmployee: (input: EmployeeInput) => EmployeeRecord
   updateEmployee: (
     id: string,
     input: EmployeeInput,

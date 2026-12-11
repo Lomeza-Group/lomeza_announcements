@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { mockAnnouncements } from '../announcements/mockAnnouncements'
-import { isDemoModeEnabled } from '../demo/demoMode'
-import {
-  ALL_LOCATIONS,
-  collectDescendantIds,
-  INITIAL_LOCATIONS,
-} from '../locations/locationTypes'
+import { collectDescendantIds } from '../locations/locationTypes'
 import {
   isAllLocations,
   matchesNoticeboardTarget,
@@ -103,72 +97,6 @@ function sortAnnouncements(announcements: NoticeboardAnnouncement[]) {
   })
 }
 
-function loadDemoNoticeboard(locationParam: string | null) {
-  let configuredLocation: NoticeboardLocation | null = null
-
-  if (!isAllLocations(locationParam) && locationParam) {
-    const matchingLocation = findLocation(INITIAL_LOCATIONS, locationParam)
-
-    if (!matchingLocation) {
-      throw new Error(locationNotFoundError(locationParam))
-    }
-
-    configuredLocation = {
-      id: matchingLocation.id,
-      name: matchingLocation.name,
-      code: matchingLocation.code,
-      parent_id: matchingLocation.parent_id,
-    }
-  }
-
-  const descendantLocationIds = configuredLocation
-    ? collectDescendantIds(INITIAL_LOCATIONS, configuredLocation.id)
-    : []
-
-  const now = new Date().getTime()
-
-  const announcements = mockAnnouncements
-    .filter((announcement) => announcement.status === 'published')
-    .filter(
-      (announcement) =>
-        !announcement.expiresAt ||
-        new Date(announcement.expiresAt).getTime() > now,
-    )
-    .map((announcement) => ({
-      announcement,
-      targetLocationIds: announcement.targetLocations.map((target) =>
-        target === ALL_LOCATIONS ? null : target,
-      ),
-    }))
-    .filter(({ targetLocationIds }) =>
-      matchesNoticeboardTarget(
-        targetLocationIds,
-        configuredLocation,
-        descendantLocationIds,
-      ),
-    )
-    .map(
-      ({ announcement, targetLocationIds }): NoticeboardAnnouncement => ({
-        id: announcement.id,
-        title: announcement.title,
-        content: announcement.content,
-        category: announcement.category,
-        priority: normalizeNoticeboardPriority(announcement.priority),
-        publishedAt: announcement.publishedAt,
-        expiresAt: announcement.expiresAt,
-        authorName: announcement.author,
-        targetLocationIds,
-      }),
-    )
-
-  sortAnnouncements(announcements)
-
-  return {
-    announcements,
-    locationName: configuredLocation?.name ?? 'All locations',
-  }
-}
-
 export function useNoticeboardData(
   locationParam: string | null,
   initialLocationName?: string,
@@ -197,19 +125,6 @@ export function useNoticeboardData(
     inFlightRef.current = true
 
     try {
-      if (isDemoModeEnabled) {
-        const demoData = loadDemoNoticeboard(locationParam)
-
-        setState({
-          ...demoData,
-          isLoading: false,
-          error: null,
-          connectionWarning: false,
-        })
-        hasLoadedRef.current = true
-        return
-      }
-
       const { supabase } = await import('../../lib/supabase')
       const { data: sessionData } = await supabase.auth.getSession()
 
