@@ -3,7 +3,6 @@ import {
   Archive,
   Eye,
   Inbox,
-  Lock,
   MapPin,
   Paperclip,
   Pencil,
@@ -12,28 +11,18 @@ import {
   Search,
   Send,
   ShieldX,
-  Undo2,
 } from 'lucide-react'
 import { PlaceholderPage } from '../../components/layout/PlaceholderPage'
 import type { EmployeeProfile } from '../../types/auth'
-import { formatDate, formatDateTime } from '../../utils/format'
-import {
-  canApproveAnnouncements,
-  canManageAnnouncements,
-} from '../../utils/roles'
+import { formatDate } from '../../utils/format'
+import { canManageAnnouncements } from '../../utils/roles'
 import { useLocations } from '../locations/locationsContext'
 import { AnnouncementCover } from './AnnouncementCover'
 import { AnnouncementDetail } from './AnnouncementDetail'
 import { AnnouncementEditor } from './AnnouncementEditor'
 import { useAnnouncements } from './announcementsContext'
-import { ApprovalQueue } from './ApprovalQueue'
-import { formatAuthorLine, isAnnouncementAuthor, settle } from './approval'
 import { StatusBadge } from './StatusBadge'
-import type {
-  Announcement,
-  AnnouncementPriority,
-  AnnouncementStatus,
-} from './types'
+import type { Announcement, AnnouncementPriority, AnnouncementStatus } from './types'
 import { CATEGORIES, PRIORITIES, PRIORITY_LABELS } from './types'
 
 type EditorState =
@@ -44,22 +33,9 @@ type EditorState =
 const STATUS_FILTERS: ('all' | AnnouncementStatus)[] = [
   'all',
   'draft',
-  'pending_approval',
-  'editing',
-  'rejected',
   'published',
   'archived',
 ]
-
-const STATUS_FILTER_LABELS: Record<'all' | AnnouncementStatus, string> = {
-  all: 'All',
-  draft: 'Draft',
-  pending_approval: 'Pending approval',
-  editing: 'Under review',
-  rejected: 'Rejected',
-  published: 'Published',
-  archived: 'Archived',
-}
 
 export function AnnouncementManagement({
   employee,
@@ -71,12 +47,8 @@ export function AnnouncementManagement({
     publishAnnouncement,
     archiveAnnouncement,
     returnToDraft,
-    submitForApproval,
-    withdrawSubmission,
-    startEditing,
   } = useAnnouncements()
   const { getAudienceLabel } = useLocations()
-  const isApprover = canApproveAnnouncements(employee)
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<
@@ -139,45 +111,6 @@ export function AnnouncementManagement({
     )
   }
 
-  const reviewAndEdit = async (announcement: Announcement) => {
-    setActionError(null)
-
-    if (announcement.status === 'pending_approval') {
-      const result = await settle(startEditing(announcement.id))
-
-      if (!result.success) {
-        setActionError(result.error)
-        return
-      }
-    }
-
-    setEditor({
-      type: 'edit',
-      announcement:
-        announcement.status === 'pending_approval'
-          ? {
-              ...announcement,
-              status: 'editing',
-              editingBy: employee.full_name,
-            }
-          : announcement,
-    })
-  }
-
-  const runAction = async (
-    action: () => Parameters<typeof settle>[0],
-  ) => {
-    setActionError(null)
-    const result = await settle(action())
-    setActionError(result.success ? null : result.error)
-  }
-
-  const handleSubmitForApproval = (id: string) =>
-    runAction(() => submitForApproval(id))
-
-  const handleWithdraw = (id: string) =>
-    runAction(() => withdrawSubmission(id))
-
   if (editor?.type === 'create') {
     return (
       <AnnouncementEditor
@@ -199,21 +132,22 @@ export function AnnouncementManagement({
     )
   }
 
-  const countOf = (...statuses: AnnouncementStatus[]) =>
-    announcements.filter((announcement) =>
-      statuses.includes(announcement.status),
-    ).length
+  const publishedCount = announcements.filter(
+    (announcement) => announcement.status === 'published',
+  ).length
+  const draftsCount = announcements.filter(
+    (announcement) => announcement.status === 'draft',
+  ).length
+  const archivedCount = announcements.filter(
+    (announcement) => announcement.status === 'archived',
+  ).length
 
   return (
     <div>
       <div className="management-header">
         <div>
           <h1>Manage Announcements</h1>
-          <p>
-            {isApprover
-              ? 'Create, review, publish and archive company announcements.'
-              : 'Create announcements and send them to an admin for approval before they are published.'}
-          </p>
+          <p>Create, edit, publish and archive company announcements.</p>
         </div>
         <button
           type="button"
@@ -233,30 +167,18 @@ export function AnnouncementManagement({
 
       <div className="management-summary">
         <div className="management-summary-item">
-          <span className="management-summary-value">{countOf('published')}</span>
+          <span className="management-summary-value">{publishedCount}</span>
           <span className="management-summary-label">Published</span>
         </div>
         <div className="management-summary-item">
-          <span className="management-summary-value">{countOf('draft')}</span>
+          <span className="management-summary-value">{draftsCount}</span>
           <span className="management-summary-label">Drafts</span>
         </div>
         <div className="management-summary-item">
-          <span className="management-summary-value">
-            {countOf('pending_approval', 'editing')}
-          </span>
-          <span className="management-summary-label">Awaiting approval</span>
-        </div>
-        <div className="management-summary-item">
-          <span className="management-summary-value">{countOf('archived')}</span>
+          <span className="management-summary-value">{archivedCount}</span>
           <span className="management-summary-label">Archived</span>
         </div>
       </div>
-
-      {actionError && (
-        <p className="field-error" role="alert">
-          {actionError}
-        </p>
-      )}
 
       <div className="feed-toolbar">
         <div className="feed-search">
@@ -282,7 +204,7 @@ export function AnnouncementManagement({
                 }`}
                 onClick={() => setStatusFilter(value)}
               >
-                {STATUS_FILTER_LABELS[value]}
+                {value === 'all' ? 'All' : value[0].toUpperCase() + value.slice(1)}
               </button>
             ))}
           </div>
@@ -327,103 +249,82 @@ export function AnnouncementManagement({
 
       {filtered.length > 0 ? (
         <div className="management-list">
-          {filtered.map((announcement) => {
-            const owner = isAnnouncementAuthor(announcement, employee)
-            const status = announcement.status
+          {filtered.map((announcement) => (
+            <article className="management-row" key={announcement.id}>
+              <div className="management-row-main">
+                <div className="management-row-with-thumb">
+                  <AnnouncementCover
+                    variant="thumb"
+                    category={announcement.category}
+                    coverImagePreviewUrl={announcement.coverImagePreviewUrl}
+                    coverImageAlt={announcement.coverImageAlt}
+                  />
 
-            return (
-              <article className="management-row" key={announcement.id}>
-                <div className="management-row-main">
-                  <div className="management-row-with-thumb">
-                    <AnnouncementCover
-                      variant="thumb"
-                      category={announcement.category}
-                      coverImagePreviewUrl={announcement.coverImagePreviewUrl}
-                      coverImageAlt={announcement.coverImageAlt}
-                    />
+                  <div className="management-row-content">
+                    <div className="management-row-top">
+                      <h3>{announcement.title}</h3>
+                      <StatusBadge status={announcement.status} />
+                    </div>
 
-                    <div className="management-row-content">
-                      <div className="management-row-top">
-                        <h3>{announcement.title}</h3>
-                        <StatusBadge status={status} />
-                      </div>
-
-                      <div className="management-row-badges">
-                        <span className="announcement-category">
-                          {announcement.category}
-                        </span>
-                        <span
-                          className={`priority-badge priority-${announcement.priority}`}
-                        >
-                          {PRIORITY_LABELS[announcement.priority]}
-                        </span>
+                    <div className="management-row-badges">
+                      <span className="announcement-category">
+                        {announcement.category}
+                      </span>
+                      <span
+                        className={`priority-badge priority-${announcement.priority}`}
+                      >
+                        {PRIORITY_LABELS[announcement.priority]}
+                      </span>
+                      <span className="management-audience">
+                        <MapPin aria-hidden="true" />
+                        {getAudienceLabel(announcement.targetLocations)}
+                      </span>
+                      {announcement.attachments.length > 0 && (
                         <span className="management-audience">
-                          <MapPin aria-hidden="true" />
-                          {getAudienceLabel(announcement.targetLocations)}
+                          <Paperclip aria-hidden="true" />
+                          {announcement.attachments.length}{' '}
+                          {announcement.attachments.length === 1
+                            ? 'attachment'
+                            : 'attachments'}
                         </span>
-                        {announcement.attachments.length > 0 && (
-                          <span className="management-audience">
-                            <Paperclip aria-hidden="true" />
-                            {announcement.attachments.length}{' '}
-                            {announcement.attachments.length === 1
-                              ? 'attachment'
-                              : 'attachments'}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="management-row-meta">
-                        <span>Published by: {formatAuthorLine(announcement)}</span>
-                        {announcement.lastEditedBy && (
-                          <span className="edited-by-note">
-                            Edited by {announcement.lastEditedBy}
-                            {announcement.lastEditedAt
-                              ? ` on ${formatDateTime(announcement.lastEditedAt)}`
-                              : ''}
-                          </span>
-                        )}
-                        <span>
-                          Published:{' '}
-                          {announcement.publishedAt
-                            ? formatDate(announcement.publishedAt)
-                            : 'Not published'}
-                        </span>
-                        <span>Updated: {formatDate(announcement.updatedAt)}</span>
-                      </div>
-
-                      {status === 'rejected' && announcement.rejectionReason && (
-                        <p className="rejection-note">
-                          Sent back by {announcement.rejectedBy ?? 'an admin'}:{' '}
-                          {announcement.rejectionReason}
-                        </p>
                       )}
+                    </div>
+
+                    <div className="management-row-meta">
+                      <span>
+                        Published:{' '}
+                        {announcement.publishedAt
+                          ? formatDate(announcement.publishedAt)
+                          : 'Not published'}
+                      </span>
+                      <span>Updated: {formatDate(announcement.updatedAt)}</span>
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <div className="management-row-actions">
+              <div className="management-row-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setViewing(announcement)}
+                >
+                  <Eye aria-hidden="true" />
+                  View
+                </button>
+
+                {announcement.status === 'draft' && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => setViewing(announcement)}
+                    onClick={() =>
+                      setEditor({ type: 'edit', announcement })
+                    }
                   >
-                    <Eye aria-hidden="true" />
-                    View
+                    <Pencil aria-hidden="true" />
+                    Edit
                   </button>
-
-                  {/* Draft: publisher sends for approval, admin publishes directly */}
-                  {status === 'draft' && (owner || isApprover) && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() =>
-                        setEditor({ type: 'edit', announcement })
-                      }
-                    >
-                      <Pencil aria-hidden="true" />
-                      Edit
-                    </button>
-                  )}
+                )}
 
                 {announcement.status === 'draft' && (
                   <button
@@ -441,87 +342,18 @@ export function AnnouncementManagement({
                   </button>
                 )}
 
-                  {status === 'draft' && !isApprover && owner && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => handleSubmitForApproval(announcement.id)}
-                    >
-                      <Send aria-hidden="true" />
-                      Send for approval
-                    </button>
-                  )}
-
-                  {/* Pending: publisher can still pull it back */}
-                  {status === 'pending_approval' && owner && !isApprover && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleWithdraw(announcement.id)}
-                    >
-                      <Undo2 aria-hidden="true" />
-                      Withdraw
-                    </button>
-                  )}
-
-                  {/* Under review: locked for the publisher */}
-                  {status === 'editing' && !isApprover && owner && (
-                    <span className="management-audience">
-                      <Lock aria-hidden="true" />
-                      Locked while an admin edits
-                    </span>
-                  )}
-
-                  {(status === 'pending_approval' || status === 'editing') &&
-                    isApprover && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => reviewAndEdit(announcement)}
-                      >
-                        <Pencil aria-hidden="true" />
-                        {status === 'editing' ? 'Continue editing' : 'Edit'}
-                      </button>
-                    )}
-
-                  {/* Rejected: publisher revises and resubmits */}
-                  {status === 'rejected' && (owner || isApprover) && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() =>
-                        setEditor({ type: 'edit', announcement })
-                      }
-                    >
-                      <Pencil aria-hidden="true" />
-                      Edit
-                    </button>
-                  )}
-
-                  {status === 'rejected' && owner && !isApprover && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => handleSubmitForApproval(announcement.id)}
-                    >
-                      <Send aria-hidden="true" />
-                      Send for approval
-                    </button>
-                  )}
-
-                  {/* Published: only an admin can change live content */}
-                  {status === 'published' && isApprover && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() =>
-                        setEditor({ type: 'edit', announcement })
-                      }
-                    >
-                      <Pencil aria-hidden="true" />
-                      Edit
-                    </button>
-                  )}
+                {announcement.status === 'published' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      setEditor({ type: 'edit', announcement })
+                    }
+                  >
+                    <Pencil aria-hidden="true" />
+                    Edit
+                  </button>
+                )}
 
                 {announcement.status === 'published' && (
                   <button
