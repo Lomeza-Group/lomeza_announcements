@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { getCategoryCoverStyle } from './coverImage'
 import './announcementCover.css'
@@ -77,39 +78,47 @@ export function AnnouncementCover({
         <Icon className="announcement-cover-icon" />
       )}
 
-      {lightboxOpen && showImage && (
-        <div
-          className="attachment-lightbox"
-          onClick={(event) => {
-            event.stopPropagation()
-            setLightboxOpen(false)
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Cover image preview"
-        >
+      {lightboxOpen &&
+        showImage &&
+        createPortal(
           <div
-            className="attachment-lightbox-content"
-            onClick={(event) => event.stopPropagation()}
+            className="attachment-lightbox"
+            onClick={(event) => {
+              event.stopPropagation()
+              setLightboxOpen(false)
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cover image preview"
           >
-            <img
-              src={coverImagePreviewUrl}
-              alt={coverImageAlt ?? ''}
-            />
-            {coverImageAlt && (
-              <p className="attachment-lightbox-caption">{coverImageAlt}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            className="attachment-lightbox-close"
-            onClick={() => setLightboxOpen(false)}
-            aria-label="Close preview"
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      )}
+            <div
+              className="attachment-lightbox-content"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <img
+                src={coverImagePreviewUrl}
+                alt={coverImageAlt ?? ''}
+              />
+              {coverImageAlt && (
+                <p className="attachment-lightbox-caption">
+                  {coverImageAlt}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="attachment-lightbox-close"
+              onClick={(event) => {
+                event.stopPropagation()
+                setLightboxOpen(false)
+              }}
+              aria-label="Close preview"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

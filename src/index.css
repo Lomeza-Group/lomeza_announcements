@@ -4581,7 +4581,7 @@ a {
 .attachment-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: 1500;
   display: grid;
   place-items: center;
   padding: 1.5rem;
@@ -4616,6 +4616,7 @@ a {
   position: absolute;
   top: 1rem;
   right: 1rem;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 2.5rem;

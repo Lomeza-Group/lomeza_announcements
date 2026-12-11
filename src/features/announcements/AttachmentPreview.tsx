@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Download, Eye, X } from 'lucide-react'
 import { AttachmentIcon } from './AttachmentIcon'
 import {
@@ -177,66 +178,82 @@ export function AttachmentPreview({
         </div>
       )}
 
-      {activeImage?.previewUrl && (
-        <div
-          className="attachment-lightbox"
-          onClick={closeAll}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Preview ${activeImage.fileName}`}
-        >
+      {activeImage?.previewUrl &&
+        createPortal(
           <div
-            className="attachment-lightbox-content"
-            onClick={(event) => event.stopPropagation()}
+            className="attachment-lightbox"
+            onClick={(event) => {
+              event.stopPropagation()
+              closeAll()
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview ${activeImage.fileName}`}
           >
-            <img src={activeImage.previewUrl} alt={activeImage.fileName} />
-            <p className="attachment-lightbox-caption">
-              {activeImage.fileName}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="attachment-lightbox-close"
-            onClick={closeAll}
-            aria-label="Close preview"
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      {pdfPreview && (
-        <div
-          className="attachment-lightbox"
-          onClick={closeAll}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Preview ${pdfPreview.attachment.fileName}`}
-        >
-          <div
-            className="attachment-pdf-preview"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="attachment-pdf-header">
-              <span className="attachment-pdf-name">
-                {pdfPreview.attachment.fileName}
-              </span>
-              <button
-                type="button"
-                className="modal-close"
-                onClick={closeAll}
-                aria-label="Close preview"
-              >
-                <X aria-hidden="true" />
-              </button>
+            <div
+              className="attachment-lightbox-content"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <img src={activeImage.previewUrl} alt={activeImage.fileName} />
+              <p className="attachment-lightbox-caption">
+                {activeImage.fileName}
+              </p>
             </div>
-            <iframe
-              title={pdfPreview.attachment.fileName}
-              src={pdfPreview.url}
-            />
-          </div>
-        </div>
-      )}
+            <button
+              type="button"
+              className="attachment-lightbox-close"
+              onClick={(event) => {
+                event.stopPropagation()
+                closeAll()
+              }}
+              aria-label="Close preview"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>,
+          document.body,
+        )}
+
+      {pdfPreview &&
+        createPortal(
+          <div
+            className="attachment-lightbox"
+            onClick={(event) => {
+              event.stopPropagation()
+              closeAll()
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview ${pdfPreview.attachment.fileName}`}
+          >
+            <div
+              className="attachment-pdf-preview"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="attachment-pdf-header">
+                <span className="attachment-pdf-name">
+                  {pdfPreview.attachment.fileName}
+                </span>
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    closeAll()
+                  }}
+                  aria-label="Close preview"
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+              <iframe
+                title={pdfPreview.attachment.fileName}
+                src={pdfPreview.url}
+              />
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

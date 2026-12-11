@@ -155,6 +155,16 @@ export function AnnouncementManagement({
     const normalized = query.trim().toLowerCase()
 
     return announcements
+      .filter((announcement) => {
+        const isAuthor = announcement.authorId
+          ? announcement.authorId === employee.id
+          : announcement.author === employee.full_name
+
+        return (
+          isAuthor ||
+          !announcement.excludedEmployeeIds.includes(employee.id)
+        )
+      })
       .filter(
         (announcement) =>
           statusFilter === 'all' || announcement.status === statusFilter,
@@ -174,7 +184,7 @@ export function AnnouncementManagement({
         (a, b) =>
           new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
       )
-  }, [announcements, query, statusFilter, priority])
+  }, [announcements, employee.full_name, employee.id, query, statusFilter, priority])
 
   if (!canManageAnnouncements(employee)) {
     return (
