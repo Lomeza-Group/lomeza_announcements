@@ -2,6 +2,9 @@ import type { AnnouncementStatus } from './types'
 
 const STATUS_LABELS: Record<AnnouncementStatus, string> = {
   draft: 'Draft',
+  pending_approval: 'Pending Approval',
+  editing: 'Under Review',
+  rejected: 'Declined',
   published: 'Published',
   archived: 'Archived',
 }

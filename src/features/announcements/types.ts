@@ -1,6 +1,12 @@
 export type AnnouncementPriority = 'low' | 'normal' | 'high' | 'urgent'
 
-export type AnnouncementStatus = 'draft' | 'published' | 'archived'
+export type AnnouncementStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'editing'
+  | 'rejected'
+  | 'published'
+  | 'archived'
 
 export interface AcknowledgeResult {
   success: boolean
@@ -33,6 +39,7 @@ export interface Announcement {
   targetLocations: string[]
   excludedEmployeeIds: string[]
   author: string
+  authorId?: string
   read: boolean
   updatedAt: string
   attachments: AnnouncementAttachment[]
@@ -40,6 +47,16 @@ export interface Announcement {
   coverImageAlt: string | null
   coverImageFile?: File | null
   coverImagePreviewUrl?: string | null
+
+  submittedAt?: string | null
+  editingBy?: string | null
+  editingByEmail?: string | null
+  lastEditedBy?: string | null
+  lastEditedAt?: string | null
+  approvedBy?: string | null
+  approvedAt?: string | null
+  rejectedBy?: string | null
+  rejectionReason?: string | null
 }
 
 export type AnnouncementSeed = Omit<
@@ -61,6 +78,16 @@ export interface AnnouncementDraft {
   coverImageAlt?: string | null
   coverImageFile?: File | null
   coverImagePreviewUrl?: string | null
+
+  submittedAt?: string | null
+  editingBy?: string | null
+  editingByEmail?: string | null
+  lastEditedBy?: string | null
+  lastEditedAt?: string | null
+  approvedBy?: string | null
+  approvedAt?: string | null
+  rejectedBy?: string | null
+  rejectionReason?: string | null
 }
 
 export interface AnnouncementAcknowledgement {

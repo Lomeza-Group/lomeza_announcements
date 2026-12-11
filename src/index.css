@@ -650,6 +650,19 @@ a {
   font-size: 0.82rem;
 }
 
+.btn-danger {
+  border: 1px solid var(--error-border);
+  border-radius: var(--r-sm);
+  background: var(--error-bg);
+  color: var(--error-dark);
+  font-weight: 700;
+}
+
+.btn-danger:hover:not(:disabled) {
+  border-color: #fca5a5;
+  background: #fee2e2;
+}
+
 .btn:disabled {
   opacity: 0.68;
   box-shadow: none;
@@ -2528,6 +2541,86 @@ a {
   height: 0.85rem;
 }
 
+.ack-avatars {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  width: fit-content;
+  margin-top: 0.9rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.ack-avatars:hover {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+}
+
+.ack-avatars-label {
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+.ack-avatar-stack {
+  display: flex;
+  align-items: center;
+  padding-left: 0.15rem;
+}
+
+.ack-avatar {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  margin-left: -0.35rem;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--navy-700);
+  color: #ffffff;
+  font-size: 0.54rem;
+  font-weight: 700;
+}
+
+.ack-avatar:first-child {
+  margin-left: 0;
+}
+
+.ack-avatar-more {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.announcement-meta .ack-avatars {
+  margin-top: 0;
+  padding: 0.12rem 0.42rem;
+  gap: 0.3rem;
+}
+
+.announcement-meta .ack-avatars-label {
+  font-size: 0.62rem;
+}
+
+.announcement-meta .ack-avatar {
+  display: grid;
+  width: 1.35rem;
+  height: 1.35rem;
+  font-size: 0.48rem;
+}
+
+.announcement-meta .ack-avatar-more {
+  font-size: 0.62rem;
+}
+
 .announcement-footer {
   display: flex;
   flex-wrap: wrap;
@@ -2979,6 +3072,24 @@ a {
   border: 1px solid #e2e8f0;
 }
 
+.announcement-status-pending_approval {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.announcement-status-editing {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.announcement-status-rejected {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
 /* ------------------------------------------------------------
    Announcement management
    ------------------------------------------------------------ */
@@ -3096,6 +3207,22 @@ a {
   gap: 0.35rem 1.25rem;
   color: var(--text-muted);
   font-size: 0.78rem;
+}
+
+.management-note {
+  margin: 0.5rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.management-rejection {
+  margin: 0.55rem 0 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.55rem;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.8rem;
 }
 
 .management-row-actions {

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { CalendarDays, MapPin, User, X } from 'lucide-react'
 import type { EmployeeProfile } from '../../types/auth'
 import { formatDate } from '../../utils/format'
-import { canManageAnnouncements } from '../../utils/roles'
+import { canAccessAdministration } from '../../utils/roles'
 import { useLocations } from '../locations/locationsContext'
 import { AcknowledgementTracking } from './AcknowledgementTracking'
 import { AttachmentPreview } from './AttachmentPreview'
@@ -42,8 +42,20 @@ export function AnnouncementDetail({
     return null
   }
 
+  const isAuthor = announcement.authorId
+    ? announcement.authorId === employee.id
+    : announcement.author === employee.full_name
+  const canViewAcknowledgements =
+    canAccessAdministration(employee) || isAuthor
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div
+      className="modal-overlay"
+      onClick={(event) => {
+        event.stopPropagation()
+        onClose()
+      }}
+    >
       <div
         className="modal-card"
         role="dialog"
@@ -98,7 +110,7 @@ export function AnnouncementDetail({
           <AttachmentPreview attachments={announcement.attachments} />
         )}
 
-        {canManageAnnouncements(employee) &&
+        {canViewAcknowledgements &&
           announcement.status === 'published' &&
           announcement.acknowledgementEnabled && (
             <AcknowledgementTracking announcement={announcement} />

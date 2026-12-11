@@ -37,6 +37,14 @@ export interface AnnouncementsContextValue {
   publishAnnouncement: (id: string) => Promise<AcknowledgeResult>
   archiveAnnouncement: (id: string) => Promise<AcknowledgeResult>
   returnToDraft: (id: string) => Promise<AcknowledgeResult>
+  submitForApproval: (id: string) => Promise<AcknowledgeResult>
+  withdrawSubmission: (id: string) => Promise<AcknowledgeResult>
+  startAnnouncementReview: (id: string) => Promise<AcknowledgeResult>
+  approveAnnouncement: (id: string) => Promise<AcknowledgeResult>
+  rejectAnnouncement: (
+    id: string,
+    reason: string,
+  ) => Promise<AcknowledgeResult>
   acknowledgeAnnouncement: (
     announcementId: string,
   ) => Promise<AcknowledgeResult>

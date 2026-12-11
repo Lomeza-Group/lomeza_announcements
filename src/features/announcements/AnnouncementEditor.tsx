@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, MapPin, Search, ShieldX, Users } from 'lucide-react'
 import { PlaceholderPage } from '../../components/layout/PlaceholderPage'
 import type { EmployeeProfile } from '../../types/auth'
-import { canManageAnnouncements } from '../../utils/roles'
+import {
+  canApproveAnnouncements,
+  canManageAnnouncements,
+} from '../../utils/roles'
 import { useEmployees } from '../employees/employeesContext'
 import { ALL_LOCATIONS } from '../locations/locationTypes'
 import { useLocations } from '../locations/locationsContext'
@@ -65,7 +68,11 @@ export function AnnouncementEditor({
   onCancel,
   onSaved,
 }: AnnouncementEditorProps) {
-  const { createAnnouncement, updateAnnouncement } = useAnnouncements()
+  const {
+    createAnnouncement,
+    submitForApproval,
+    updateAnnouncement,
+  } = useAnnouncements()
   const { employees } = useEmployees()
   const {
     expandTargetIds,
@@ -127,6 +134,8 @@ export function AnnouncementEditor({
   }
 
   const isPublishedEdit = initial?.status === 'published'
+  const isReviewEdit = initial?.status === 'editing'
+  const isAdmin = canApproveAnnouncements(employee)
 
   const setField = <K extends keyof AnnouncementDraft>(
     key: K,
@@ -319,7 +328,7 @@ export function AnnouncementEditor({
     setCoverError(null)
   }
 
-  const submit = async (status?: 'draft' | 'published') => {
+  const validate = (requiresAudience: boolean): boolean => {
     const nextErrors: EditorErrors = {}
 
     if (!form.title.trim()) {
@@ -330,8 +339,9 @@ export function AnnouncementEditor({
       nextErrors.content = 'Enter announcement content.'
     }
 
-    if (status === 'published' && form.targetLocations.length === 0) {
-      nextErrors.targetLocations = 'Select at least one target audience before publishing.'
+    if (requiresAudience && form.targetLocations.length === 0) {
+      nextErrors.targetLocations =
+        'Select at least one target audience before submitting or publishing.'
     }
 
     if (
@@ -340,10 +350,74 @@ export function AnnouncementEditor({
       nextErrors.targetLocations
     ) {
       setErrors(nextErrors)
-      return
+      return false
     }
 
     setErrors({})
+    return true
+  }
+
+  const saveAnnouncement = async (
+    draft: AnnouncementDraft,
+    status?: 'draft' | 'published',
+    submitForReview = false,
+  ) => {
+    if (!submitForReview) {
+      if (initial) {
+        await updateAnnouncement(initial.id, draft, status, attachments)
+      } else {
+        await createAnnouncement(
+          draft,
+          employee.full_name,
+          status,
+          attachments,
+        )
+      }
+      return
+    }
+
+    let announcementId: string
+
+    if (initial) {
+      await updateAnnouncement(initial.id, draft, undefined, attachments)
+      announcementId = initial.id
+    } else {
+      announcementId = await createAnnouncement(
+        draft,
+        employee.full_name,
+        'draft',
+        attachments,
+      )
+    }
+
+    const result = await submitForApproval(announcementId)
+
+    if (!result.success) {
+      throw new Error(result.error ?? 'Unable to submit for approval.')
+    }
+  }
+
+  const completeSave = () => {
+    savedRef.current = true
+    sessionUrlsRef.current.clear()
+    setIsSaving(false)
+    onSaved()
+  }
+
+  const handleSaveFailure = (error: unknown) => {
+    setSubmitError(
+      error instanceof Error
+        ? error.message
+        : 'Unable to save the announcement.',
+    )
+    setIsSaving(false)
+  }
+
+  const submit = async (status?: 'draft' | 'published') => {
+    if (!validate(status === 'published')) {
+      return
+    }
+
     setSubmitError(null)
     setIsSaving(true)
 
@@ -356,33 +430,34 @@ export function AnnouncementEditor({
     }
 
     try {
-      if (initial) {
-        await updateAnnouncement(
-          initial.id,
-          draft,
-          status,
-          attachments,
-        )
-      } else {
-        await createAnnouncement(
-          draft,
-          employee.full_name,
-          status,
-          attachments,
-        )
-      }
-
-      savedRef.current = true
-      sessionUrlsRef.current.clear()
-      setIsSaving(false)
-      onSaved()
+      await saveAnnouncement(draft, status)
+      completeSave()
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to save the announcement.',
-      )
-      setIsSaving(false)
+      handleSaveFailure(error)
+    }
+  }
+
+  const sendForApproval = async () => {
+    if (!validate(true)) {
+      return
+    }
+
+    setSubmitError(null)
+    setIsSaving(true)
+
+    const draft: AnnouncementDraft = {
+      ...form,
+      coverImagePath,
+      coverImageAlt: coverImageAlt.trim() || null,
+      coverImageFile,
+      coverImagePreviewUrl,
+    }
+
+    try {
+      await saveAnnouncement(draft, undefined, true)
+      completeSave()
+    } catch (error) {
+      handleSaveFailure(error)
     }
   }
 
@@ -652,8 +727,15 @@ export function AnnouncementEditor({
           </div>
         )}
 
+        {!isAdmin && !isPublishedEdit && !isReviewEdit && (
+          <p className="editor-hint">
+            Publishing requires administrator approval. Save a draft or send
+            this announcement for review when it is ready.
+          </p>
+        )}
+
         <div className="editor-actions">
-          {isPublishedEdit ? (
+          {isPublishedEdit || isReviewEdit ? (
             <button
               type="button"
               className="btn btn-primary"
@@ -672,14 +754,25 @@ export function AnnouncementEditor({
               >
                 Save as Draft
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void submit('published')}
-                disabled={isSaving}
-              >
-                Publish Announcement
-              </button>
+              {isAdmin ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void submit('published')}
+                  disabled={isSaving}
+                >
+                  Publish Announcement
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void sendForApproval()}
+                  disabled={isSaving}
+                >
+                  Send for Approval
+                </button>
+              )}
             </>
           )}
           <button

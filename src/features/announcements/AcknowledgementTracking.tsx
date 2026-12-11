@@ -18,6 +18,9 @@ export function AcknowledgementTracking({
   const targeted = employees.filter(
     (employee) =>
       employee.is_active &&
+      employee.id !== announcement.authorId &&
+      employee.full_name !==
+        (announcement.authorId ? undefined : announcement.author) &&
       isEmployeeTargeted(announcement.targetLocations, employee.location_id) &&
       !isEmployeeExcluded(
         announcement.excludedEmployeeIds,

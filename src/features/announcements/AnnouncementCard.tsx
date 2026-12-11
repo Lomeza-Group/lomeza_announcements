@@ -9,9 +9,12 @@ import {
   User,
 } from 'lucide-react'
 import type { EmployeeProfile } from '../../types/auth'
-import { formatDate, getExcerpt } from '../../utils/format'
+import { formatDate, getExcerpt, getInitials } from '../../utils/format'
+import { canAccessAdministration } from '../../utils/roles'
+import { useEmployees } from '../employees/employeesContext'
 import { useLocations } from '../locations/locationsContext'
 import { AnnouncementCover } from './AnnouncementCover'
+import { AnnouncementDetail } from './AnnouncementDetail'
 import { AttachmentPreview } from './AttachmentPreview'
 import { useAnnouncements } from './announcementsContext'
 import type { Announcement } from './types'
@@ -29,17 +32,64 @@ export function AnnouncementCard({
   expandable = false,
 }: AnnouncementCardProps) {
   const { acknowledgeAnnouncement, getAcknowledgements } = useAnnouncements()
+  const { employees } = useEmployees()
   const { getAudienceLabel } = useLocations()
   const [isExpanded, setIsExpanded] = useState(false)
+  const [showAcknowledgements, setShowAcknowledgements] = useState(false)
   const [ackError, setAckError] = useState<string | null>(null)
 
+  const isAuthor = announcement.authorId
+    ? announcement.authorId === employee.id
+    : announcement.author === employee.full_name
+  const isAdmin = canAccessAdministration(employee)
   const isPublished = announcement.status === 'published'
   const requiresAcknowledgement =
-    isPublished && announcement.acknowledgementEnabled
+    isPublished && announcement.acknowledgementEnabled && !isAuthor
   const ackRecord = getAcknowledgements(announcement.id).find(
     (item) => item.employee_id === employee.id,
   )
   const acknowledged = requiresAcknowledgement && Boolean(ackRecord)
+  const canViewAcknowledgements =
+    isPublished &&
+    announcement.acknowledgementEnabled &&
+    (isAdmin || isAuthor)
+  const acknowledgedEmployees = canViewAcknowledgements
+    ? getAcknowledgements(announcement.id)
+        .filter(
+          (record) =>
+            !isAuthor || record.employee_id !== employee.id,
+        )
+        .map((record) => {
+          const acknowledgedEmployee = employees.find(
+            (candidate) => candidate.id === record.employee_id,
+          )
+
+          return acknowledgedEmployee
+            ? {
+                employee: acknowledgedEmployee,
+                firstOpenedAt: record.first_opened_at,
+              }
+            : null
+        })
+        .filter(
+          (
+            entry,
+          ): entry is {
+            employee: (typeof employees)[number]
+            firstOpenedAt: string
+          } => Boolean(entry),
+        )
+        .sort(
+          (a, b) =>
+            new Date(b.firstOpenedAt).getTime() -
+            new Date(a.firstOpenedAt).getTime(),
+        )
+    : []
+  const visibleAcknowledgedEmployees = acknowledgedEmployees.slice(0, 3)
+  const extraAcknowledgementCount = Math.max(
+    acknowledgedEmployees.length - visibleAcknowledgedEmployees.length,
+    0,
+  )
   const hasCover = Boolean(announcement.coverImagePreviewUrl)
   const panelId = `announcement-panel-${announcement.id}`
 
@@ -158,6 +208,32 @@ export function AnnouncementCard({
             {announcement.attachments.length}
           </span>
         )}
+        {acknowledgedEmployees.length > 0 && (
+          <button
+            type="button"
+            className="ack-avatars"
+            onClick={() => setShowAcknowledgements(true)}
+            aria-label={`View all ${acknowledgedEmployees.length} acknowledgements`}
+          >
+            <span className="ack-avatars-label">Acknowledged by</span>
+            <span className="ack-avatar-stack" aria-hidden="true">
+              {visibleAcknowledgedEmployees.map(({ employee: person }) => (
+                <span
+                  key={person.id}
+                  className="ack-avatar"
+                  title={person.full_name}
+                >
+                  {getInitials(person.full_name)}
+                </span>
+              ))}
+            </span>
+            {extraAcknowledgementCount > 0 && (
+              <span className="ack-avatar-more">
+                +{extraAcknowledgementCount} more
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {isExpanded && (
@@ -200,6 +276,14 @@ export function AnnouncementCard({
             )}
           </button>
         </div>
+      )}
+
+      {showAcknowledgements && (
+        <AnnouncementDetail
+          announcement={announcement}
+          employee={employee}
+          onClose={() => setShowAcknowledgements(false)}
+        />
       )}
     </article>
   )

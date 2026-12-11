@@ -39,6 +39,14 @@ interface AnnouncementRow {
   updated_at: string
   cover_image_path: string | null
   cover_image_alt: string | null
+  submitted_at: string | null
+  editing_by: string | null
+  last_edited_by: string | null
+  last_edited_at: string | null
+  approved_by: string | null
+  approved_at: string | null
+  rejected_by: string | null
+  rejection_reason: string | null
 }
 
 interface AttachmentRow {
@@ -170,7 +178,7 @@ export function AnnouncementsProvider({
       supabase
         .from('announcements')
         .select(
-          'id, title, content, category, priority, status, acknowledgement_enabled, published_at, expires_at, author_id, created_at, updated_at, cover_image_path, cover_image_alt',
+          'id, title, content, category, priority, status, acknowledgement_enabled, published_at, expires_at, author_id, created_at, updated_at, cover_image_path, cover_image_alt, submitted_at, editing_by, last_edited_by, last_edited_at, approved_by, approved_at, rejected_by, rejection_reason',
         )
         .order('updated_at', { ascending: false })
         .returns<AnnouncementRow[]>(),
@@ -212,11 +220,16 @@ export function AnnouncementsProvider({
 
     const targetsByAnnouncement = new Map<string, Array<string | null>>()
     const exclusionsByAnnouncement = new Map<string, string[]>()
-    const authorNames = new Map(
-      employees.map((record) => [record.id, record.full_name]),
-    )
+    const peopleById = new Map<
+      string,
+      { full_name: string; company_email: string }
+    >()
 
-    authorNames.set(employee.id, employee.full_name)
+    for (const person of employees) {
+      peopleById.set(person.id, person)
+    }
+
+    peopleById.set(employee.id, employee)
 
     for (const target of targetResult.data ?? []) {
       const current = targetsByAnnouncement.get(target.announcement_id) ?? []
@@ -298,10 +311,27 @@ export function AnnouncementsProvider({
           excludedEmployeeIds:
             exclusionsByAnnouncement.get(announcement.id) ?? [],
           author:
-            authorNames.get(announcement.author_id) ??
+            peopleById.get(announcement.author_id)?.full_name ??
             'Lomeza Mining Services',
+          authorId: announcement.author_id,
           read: false,
           updatedAt: announcement.updated_at,
+          submittedAt: announcement.submitted_at,
+          editingBy:
+            peopleById.get(announcement.editing_by ?? '')?.full_name ?? null,
+          editingByEmail:
+            peopleById.get(announcement.editing_by ?? '')?.company_email ??
+            null,
+          lastEditedBy:
+            peopleById.get(announcement.last_edited_by ?? '')?.full_name ??
+            null,
+          lastEditedAt: announcement.last_edited_at,
+          approvedBy:
+            peopleById.get(announcement.approved_by ?? '')?.full_name ?? null,
+          approvedAt: announcement.approved_at,
+          rejectedBy:
+            peopleById.get(announcement.rejected_by ?? '')?.full_name ?? null,
+          rejectionReason: announcement.rejection_reason,
           attachments: (attachmentsByAnnouncement.get(announcement.id) ?? []).map(
             (attachment) => ({
               id: attachment.id,
@@ -327,7 +357,7 @@ export function AnnouncementsProvider({
     )
 
     setAcknowledgements(acknowledgementResult.data ?? [])
-  }, [employee.full_name, employee.id, employees])
+  }, [employee, employees])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -730,6 +760,64 @@ export function AnnouncementsProvider({
     [changeStatus],
   )
 
+  const runApprovalAction = useCallback(
+    async (
+      functionName: string,
+      args: Record<string, unknown>,
+    ): Promise<AcknowledgeResult> => {
+      const { error } = await supabase.rpc(functionName, args)
+
+      if (error) {
+        return { success: false, error: error.message }
+      }
+
+      await loadAnnouncements()
+      return { success: true, error: null }
+    },
+    [loadAnnouncements],
+  )
+
+  const submitForApproval = useCallback(
+    (id: string) =>
+      runApprovalAction('submit_announcement_for_approval', {
+        p_announcement_id: id,
+      }),
+    [runApprovalAction],
+  )
+
+  const withdrawSubmission = useCallback(
+    (id: string) =>
+      runApprovalAction('withdraw_announcement_submission', {
+        p_announcement_id: id,
+      }),
+    [runApprovalAction],
+  )
+
+  const startAnnouncementReview = useCallback(
+    (id: string) =>
+      runApprovalAction('start_announcement_review', {
+        p_announcement_id: id,
+      }),
+    [runApprovalAction],
+  )
+
+  const approveAnnouncement = useCallback(
+    (id: string) =>
+      runApprovalAction('approve_announcement', {
+        p_announcement_id: id,
+      }),
+    [runApprovalAction],
+  )
+
+  const rejectAnnouncement = useCallback(
+    (id: string, reason: string) =>
+      runApprovalAction('reject_announcement', {
+        p_announcement_id: id,
+        p_reason: reason,
+      }),
+    [runApprovalAction],
+  )
+
   const acknowledgeAnnouncement = useCallback(
     async (announcementId: string): Promise<AcknowledgeResult> => {
       const announcement = announcements.find(
@@ -752,6 +840,10 @@ export function AnnouncementsProvider({
           success: false,
           error: 'This announcement does not require acknowledgement.',
         }
+      }
+
+      if (announcement.authorId === employee.id) {
+        return { success: true, error: null }
       }
 
       if (
@@ -821,20 +913,25 @@ export function AnnouncementsProvider({
     [acknowledgements],
   )
 
-  const getAcknowledgementCount = useCallback(
-    (announcementId: string) =>
-      acknowledgements.filter(
-        (item) => item.announcement_id === announcementId,
-      ).length,
-    [acknowledgements],
+  const getAcknowledgements = useCallback(
+    (announcementId: string) => {
+      const announcement = announcements.find(
+        (item) => item.id === announcementId,
+      )
+
+      return acknowledgements.filter(
+        (item) =>
+          item.announcement_id === announcementId &&
+          item.employee_id !== announcement?.authorId,
+      )
+    },
+    [acknowledgements, announcements],
   )
 
-  const getAcknowledgements = useCallback(
+  const getAcknowledgementCount = useCallback(
     (announcementId: string) =>
-      acknowledgements.filter(
-        (item) => item.announcement_id === announcementId,
-      ),
-    [acknowledgements],
+      getAcknowledgements(announcementId).length,
+    [getAcknowledgements],
   )
 
   const getPendingAcknowledgements = useCallback(
@@ -844,6 +941,7 @@ export function AnnouncementsProvider({
       return announcements.filter(
         (announcement) =>
           announcement.status === 'published' &&
+          announcement.authorId !== employeeId &&
           announcement.acknowledgementEnabled &&
           !isExpired(announcement.expiresAt) &&
           isEmployeeTargeted(
@@ -875,6 +973,7 @@ export function AnnouncementsProvider({
       for (const announcement of announcements) {
         if (
           announcement.status !== 'published' ||
+          announcement.authorId === employeeId ||
           !announcement.acknowledgementEnabled ||
           isExpired(announcement.expiresAt) ||
           !isEmployeeTargeted(
@@ -921,6 +1020,11 @@ export function AnnouncementsProvider({
       publishAnnouncement,
       archiveAnnouncement,
       returnToDraft,
+      submitForApproval,
+      withdrawSubmission,
+      startAnnouncementReview,
+      approveAnnouncement,
+      rejectAnnouncement,
       acknowledgeAnnouncement,
       hasAcknowledged,
       getAcknowledgementCount,
@@ -932,6 +1036,7 @@ export function AnnouncementsProvider({
       acknowledgements,
       acknowledgeAnnouncement,
       announcements,
+      approveAnnouncement,
       archiveAnnouncement,
       createAnnouncement,
       getAcknowledgementCount,
@@ -940,8 +1045,12 @@ export function AnnouncementsProvider({
       getPendingAcknowledgements,
       hasAcknowledged,
       publishAnnouncement,
+      rejectAnnouncement,
       returnToDraft,
+      startAnnouncementReview,
+      submitForApproval,
       updateAnnouncement,
+      withdrawSubmission,
     ],
   )
 

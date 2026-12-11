@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import {
   Archive,
+  Check,
+  ClipboardCheck,
   Eye,
   Inbox,
   MapPin,
@@ -11,11 +13,16 @@ import {
   Search,
   Send,
   ShieldX,
+  Undo2,
+  XCircle,
 } from 'lucide-react'
 import { PlaceholderPage } from '../../components/layout/PlaceholderPage'
 import type { EmployeeProfile } from '../../types/auth'
 import { formatDate } from '../../utils/format'
-import { canManageAnnouncements } from '../../utils/roles'
+import {
+  canApproveAnnouncements,
+  canManageAnnouncements,
+} from '../../utils/roles'
 import { useLocations } from '../locations/locationsContext'
 import { AnnouncementCover } from './AnnouncementCover'
 import { AnnouncementDetail } from './AnnouncementDetail'
@@ -32,10 +39,22 @@ type EditorState =
 
 const STATUS_FILTERS: ('all' | AnnouncementStatus)[] = [
   'all',
+  'pending_approval',
+  'editing',
+  'rejected',
   'draft',
   'published',
   'archived',
 ]
+
+const STATUS_LABELS: Record<AnnouncementStatus, string> = {
+  draft: 'Draft',
+  pending_approval: 'Pending approval',
+  editing: 'Under review',
+  rejected: 'Declined',
+  published: 'Published',
+  archived: 'Archived',
+}
 
 export function AnnouncementManagement({
   employee,
@@ -47,8 +66,14 @@ export function AnnouncementManagement({
     publishAnnouncement,
     archiveAnnouncement,
     returnToDraft,
+    submitForApproval,
+    withdrawSubmission,
+    startAnnouncementReview,
+    approveAnnouncement,
+    rejectAnnouncement,
   } = useAnnouncements()
   const { getAudienceLabel } = useLocations()
+  const isAdmin = canApproveAnnouncements(employee)
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<
@@ -59,6 +84,9 @@ export function AnnouncementManagement({
   const [editor, setEditor] = useState<EditorState>(null)
   const [viewing, setViewing] = useState<Announcement | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const [declining, setDeclining] = useState<Announcement | null>(null)
+  const [declineReason, setDeclineReason] = useState('')
+  const [declineError, setDeclineError] = useState<string | null>(null)
 
   const handleStatusChange = async (
     action: (id: string) => Promise<{ success: boolean; error: string | null }>,
@@ -70,6 +98,42 @@ export function AnnouncementManagement({
     if (!result.success) {
       setStatusError(result.error ?? 'Unable to update the announcement.')
     }
+  }
+
+  const isAuthorOf = (announcement: Announcement) =>
+    announcement.authorId
+      ? announcement.authorId === employee.id
+      : announcement.author === employee.full_name
+
+  const openDecline = (announcement: Announcement) => {
+    setDeclining(announcement)
+    setDeclineReason('')
+    setDeclineError(null)
+  }
+
+  const handleDecline = async () => {
+    if (!declining) {
+      return
+    }
+
+    if (!declineReason.trim()) {
+      setDeclineError('A reason is required when declining an announcement.')
+      return
+    }
+
+    setDeclineError(null)
+    const result = await rejectAnnouncement(
+      declining.id,
+      declineReason.trim(),
+    )
+
+    if (!result.success) {
+      setDeclineError(result.error ?? 'Unable to decline this announcement.')
+      return
+    }
+
+    setDeclining(null)
+    setDeclineReason('')
   }
 
   const filtered = useMemo(() => {
@@ -138,6 +202,15 @@ export function AnnouncementManagement({
   const draftsCount = announcements.filter(
     (announcement) => announcement.status === 'draft',
   ).length
+  const pendingCount = announcements.filter(
+    (announcement) => announcement.status === 'pending_approval',
+  ).length
+  const editingCount = announcements.filter(
+    (announcement) => announcement.status === 'editing',
+  ).length
+  const rejectedCount = announcements.filter(
+    (announcement) => announcement.status === 'rejected',
+  ).length
   const archivedCount = announcements.filter(
     (announcement) => announcement.status === 'archived',
   ).length
@@ -147,7 +220,7 @@ export function AnnouncementManagement({
       <div className="management-header">
         <div>
           <h1>Manage Announcements</h1>
-          <p>Create, edit, publish and archive company announcements.</p>
+          <p>Create, review, approve and archive company announcements.</p>
         </div>
         <button
           type="button"
@@ -173,6 +246,18 @@ export function AnnouncementManagement({
         <div className="management-summary-item">
           <span className="management-summary-value">{draftsCount}</span>
           <span className="management-summary-label">Drafts</span>
+        </div>
+        <div className="management-summary-item">
+          <span className="management-summary-value">{pendingCount}</span>
+          <span className="management-summary-label">Pending</span>
+        </div>
+        <div className="management-summary-item">
+          <span className="management-summary-value">{editingCount}</span>
+          <span className="management-summary-label">Reviewing</span>
+        </div>
+        <div className="management-summary-item">
+          <span className="management-summary-value">{rejectedCount}</span>
+          <span className="management-summary-label">Declined</span>
         </div>
         <div className="management-summary-item">
           <span className="management-summary-value">{archivedCount}</span>
@@ -204,7 +289,7 @@ export function AnnouncementManagement({
                 }`}
                 onClick={() => setStatusFilter(value)}
               >
-                {value === 'all' ? 'All' : value[0].toUpperCase() + value.slice(1)}
+                {value === 'all' ? 'All' : STATUS_LABELS[value]}
               </button>
             ))}
           </div>
@@ -299,6 +384,30 @@ export function AnnouncementManagement({
                       </span>
                       <span>Updated: {formatDate(announcement.updatedAt)}</span>
                     </div>
+
+                    {announcement.status === 'pending_approval' &&
+                      announcement.submittedAt && (
+                        <p className="management-note">
+                          Submitted for approval{' '}
+                          {formatDate(announcement.submittedAt)}.
+                        </p>
+                      )}
+
+                    {announcement.status === 'editing' &&
+                      announcement.editingBy && (
+                        <p className="management-note">
+                          Under review by {announcement.editingBy}. The
+                          publisher can no longer withdraw it.
+                        </p>
+                      )}
+
+                    {announcement.status === 'rejected' &&
+                      announcement.rejectionReason && (
+                        <p className="management-rejection">
+                          <strong>Declined:</strong>{' '}
+                          {announcement.rejectionReason}
+                        </p>
+                      )}
                   </div>
                 </div>
               </div>
@@ -313,79 +422,165 @@ export function AnnouncementManagement({
                   View
                 </button>
 
-                {announcement.status === 'draft' && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() =>
-                      setEditor({ type: 'edit', announcement })
-                    }
-                  >
-                    <Pencil aria-hidden="true" />
-                    Edit
-                  </button>
-                )}
+                {(() => {
+                  const author = isAuthorOf(announcement)
+                  const canEdit =
+                    (author &&
+                      ['draft', 'rejected'].includes(announcement.status)) ||
+                    (isAdmin &&
+                      ['editing', 'published'].includes(announcement.status))
 
-                {announcement.status === 'draft' && (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() =>
-                      void handleStatusChange(
-                        publishAnnouncement,
-                        announcement.id,
-                      )
-                    }
-                  >
-                    <Send aria-hidden="true" />
-                    Publish
-                  </button>
-                )}
+                  return (
+                    <>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            setEditor({ type: 'edit', announcement })
+                          }
+                        >
+                          <Pencil aria-hidden="true" />
+                          Edit
+                        </button>
+                      )}
 
-                {announcement.status === 'published' && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() =>
-                      setEditor({ type: 'edit', announcement })
-                    }
-                  >
-                    <Pencil aria-hidden="true" />
-                    Edit
-                  </button>
-                )}
+                      {isAdmin &&
+                        author &&
+                        announcement.status === 'draft' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() =>
+                              void handleStatusChange(
+                                publishAnnouncement,
+                                announcement.id,
+                              )
+                            }
+                          >
+                            <Send aria-hidden="true" />
+                            Publish
+                          </button>
+                        )}
 
-                {announcement.status === 'published' && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() =>
-                      void handleStatusChange(
-                        archiveAnnouncement,
-                        announcement.id,
-                      )
-                    }
-                  >
-                    <Archive aria-hidden="true" />
-                    Archive
-                  </button>
-                )}
+                      {!isAdmin &&
+                        author &&
+                        ['draft', 'rejected'].includes(
+                          announcement.status,
+                        ) && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() =>
+                              void handleStatusChange(
+                                submitForApproval,
+                                announcement.id,
+                              )
+                            }
+                          >
+                            <Send aria-hidden="true" />
+                            Send for Approval
+                          </button>
+                        )}
 
-                {announcement.status === 'archived' && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() =>
-                      void handleStatusChange(
-                        returnToDraft,
-                        announcement.id,
-                      )
-                    }
-                  >
-                    <RotateCcw aria-hidden="true" />
-                    Return to draft
-                  </button>
-                )}
+                      {!isAdmin &&
+                        author &&
+                        announcement.status === 'pending_approval' && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() =>
+                              void handleStatusChange(
+                                withdrawSubmission,
+                                announcement.id,
+                              )
+                            }
+                          >
+                            <Undo2 aria-hidden="true" />
+                            Withdraw
+                          </button>
+                        )}
+
+                      {isAdmin &&
+                        announcement.status === 'pending_approval' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() =>
+                              void handleStatusChange(
+                                startAnnouncementReview,
+                                announcement.id,
+                              )
+                            }
+                          >
+                            <ClipboardCheck aria-hidden="true" />
+                            Review
+                          </button>
+                        )}
+
+                      {isAdmin &&
+                        announcement.status === 'editing' && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() =>
+                                void handleStatusChange(
+                                  approveAnnouncement,
+                                  announcement.id,
+                                )
+                              }
+                            >
+                              <Check aria-hidden="true" />
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => openDecline(announcement)}
+                            >
+                              <XCircle aria-hidden="true" />
+                              Decline
+                            </button>
+                          </>
+                        )}
+
+                      {isAdmin &&
+                        announcement.status === 'published' && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() =>
+                              void handleStatusChange(
+                                archiveAnnouncement,
+                                announcement.id,
+                              )
+                            }
+                          >
+                            <Archive aria-hidden="true" />
+                            Archive
+                          </button>
+                        )}
+
+                      {isAdmin &&
+                        announcement.status === 'archived' && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() =>
+                              void handleStatusChange(
+                                returnToDraft,
+                                announcement.id,
+                              )
+                            }
+                          >
+                            <RotateCcw aria-hidden="true" />
+                            Return to draft
+                          </button>
+                        )}
+                    </>
+                  )
+                })()}
               </div>
             </article>
           ))}
@@ -403,6 +598,76 @@ export function AnnouncementManagement({
         employee={employee}
         onClose={() => setViewing(null)}
       />
+
+      {declining && (
+        <div
+          className="modal-overlay"
+          onClick={() => setDeclining(null)}
+        >
+          <div
+            className="modal-card modal-card-form"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Decline announcement"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 className="modal-title">Decline announcement</h2>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setDeclining(null)}
+                aria-label="Close"
+              >
+                <XCircle aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="auth-help">
+              Declining <strong>{declining.title}</strong> will return it to
+              the publisher so they can make changes and resubmit.
+            </p>
+
+            <div className="form-field">
+              <label htmlFor="decline-reason">Reason for declining</label>
+              <textarea
+                id="decline-reason"
+                className="editor-textarea"
+                value={declineReason}
+                onChange={(event) => {
+                  setDeclineReason(event.target.value)
+                  setDeclineError(null)
+                }}
+                rows={4}
+                placeholder="Explain what needs to change before this can be published."
+              />
+            </div>
+
+            {declineError && (
+              <div className="alert alert-error" role="alert">
+                {declineError}
+              </div>
+            )}
+
+            <div className="editor-actions">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => void handleDecline()}
+              >
+                Decline announcement
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setDeclining(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
