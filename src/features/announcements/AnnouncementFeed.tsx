@@ -6,7 +6,7 @@ import { useLocations } from '../locations/locationsContext'
 import { AnnouncementCard } from './AnnouncementCard'
 import { useAnnouncements } from './announcementsContext'
 import { isEmployeeExcluded } from './targeting'
-import { CATEGORIES, PRIORITIES } from './types'
+import { PRIORITIES } from './types'
 import type { AnnouncementPriority } from './types'
 
 const PRIORITY_FILTERS: ('all' | AnnouncementPriority)[] = [
@@ -23,7 +23,6 @@ export function AnnouncementFeed({
   const { getEmployeeById } = useEmployees()
   const { isEmployeeTargeted } = useLocations()
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('All')
   const [priority, setPriority] = useState<'all' | AnnouncementPriority>('all')
 
   const currentLocationId =
@@ -46,10 +45,6 @@ export function AnnouncementFeed({
       )
       .filter(
         (announcement) =>
-          category === 'All' || announcement.category === category,
-      )
-      .filter(
-        (announcement) =>
           priority === 'all' || announcement.priority === priority,
       )
       .filter(
@@ -69,7 +64,6 @@ export function AnnouncementFeed({
     currentLocationId,
     employee.id,
     query,
-    category,
     priority,
     isEmployeeTargeted,
   ])
@@ -102,22 +96,6 @@ export function AnnouncementFeed({
               </button>
             ))}
           </div>
-        </div>
-      </div>
-
-      <div className="filter-group filter-group-category">
-        <span className="filter-label">Category</span>
-        <div className="filter-chips">
-          {['All', ...CATEGORIES].map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`filter-chip${category === value ? ' is-active' : ''}`}
-              onClick={() => setCategory(value)}
-            >
-              {value}
-            </button>
-          ))}
         </div>
       </div>
 

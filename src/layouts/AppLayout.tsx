@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { EmployeeProfile } from '../types/auth'
 import { Sidebar } from '../components/layout/Sidebar'
 import { Topbar } from '../components/layout/Topbar'
@@ -55,11 +55,40 @@ function AppShell({ employee }: { employee: EmployeeProfile }) {
   const { getEmployeeById } = useEmployees()
   const effectiveEmployee = getEmployeeById(employee.id) ?? employee
 
-  const [view, setView] = useState<AppView>('announcements')
+  const storageKey = `lomeza:active-view:${employee.id}`
+
+  const [view, setView] = useState<AppView>(() => {
+    try {
+      const storedView = window.localStorage.getItem(storageKey)
+
+      if (
+        storedView &&
+        Object.prototype.hasOwnProperty.call(VIEW_TITLES, storedView)
+      ) {
+        const candidate = storedView as AppView
+
+        if (isViewAllowed(candidate, employee)) {
+          return candidate
+        }
+      }
+    } catch {
+      return 'announcements'
+    }
+
+    return 'announcements'
+  })
   const [collapsed, setCollapsed] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   const activeView = isViewAllowed(view, effectiveEmployee) ? view : 'announcements'
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(storageKey, activeView)
+    } catch {
+      return
+    }
+  }, [activeView, storageKey])
 
   const navigate = (next: AppView) => {
     setView(next)

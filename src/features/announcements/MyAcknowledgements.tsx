@@ -10,7 +10,7 @@ import type { EmployeeProfile } from '../../types/auth'
 import { StatCard } from '../dashboard/StatCard'
 import { AnnouncementCard } from './AnnouncementCard'
 import { useAnnouncements } from './announcementsContext'
-import { CATEGORIES, PRIORITIES, PRIORITY_LABELS } from './types'
+import { PRIORITIES, PRIORITY_LABELS } from './types'
 import type { Announcement, AnnouncementPriority } from './types'
 
 type Tab = 'all' | 'pending' | 'acknowledged'
@@ -29,7 +29,6 @@ export function MyAcknowledgements({
   const { getAcknowledgementOverview } = useAnnouncements()
   const [tab, setTab] = useState<Tab>('all')
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('All')
   const [priority, setPriority] = useState<'all' | AnnouncementPriority>('all')
 
   const overview = getAcknowledgementOverview(employee.id)
@@ -48,7 +47,6 @@ export function MyAcknowledgements({
 
   const normalized = query.trim().toLowerCase()
   const rows = baseRows
-    .filter((row) => category === 'All' || row.category === category)
     .filter((row) => priority === 'all' || row.priority === priority)
     .filter(
       (row) =>
@@ -61,8 +59,7 @@ export function MyAcknowledgements({
         new Date(a.publishedAt ?? a.updatedAt).getTime(),
     )
 
-  const hasFilters =
-    normalized !== '' || category !== 'All' || priority !== 'all'
+  const hasFilters = normalized !== '' || priority !== 'all'
 
   const emptyTitle = hasFilters
     ? 'No announcements match your search'
@@ -141,22 +138,6 @@ export function MyAcknowledgements({
             placeholder="Search announcements"
             aria-label="Search acknowledgements"
           />
-        </div>
-      </div>
-
-      <div className="filter-group filter-group-category">
-        <span className="filter-label">Category</span>
-        <div className="filter-chips">
-          {['All', ...CATEGORIES].map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`filter-chip${category === value ? ' is-active' : ''}`}
-              onClick={() => setCategory(value)}
-            >
-              {value}
-            </button>
-          ))}
         </div>
       </div>
 

@@ -30,7 +30,7 @@ import { AnnouncementEditor } from './AnnouncementEditor'
 import { useAnnouncements } from './announcementsContext'
 import { StatusBadge } from './StatusBadge'
 import type { Announcement, AnnouncementPriority, AnnouncementStatus } from './types'
-import { CATEGORIES, PRIORITIES, PRIORITY_LABELS } from './types'
+import { PRIORITIES, PRIORITY_LABELS } from './types'
 
 type EditorState =
   | { type: 'create' }
@@ -79,7 +79,6 @@ export function AnnouncementManagement({
   const [statusFilter, setStatusFilter] = useState<
     'all' | AnnouncementStatus
   >('all')
-  const [category, setCategory] = useState('All')
   const [priority, setPriority] = useState<'all' | AnnouncementPriority>('all')
   const [editor, setEditor] = useState<EditorState>(null)
   const [viewing, setViewing] = useState<Announcement | null>(null)
@@ -146,10 +145,6 @@ export function AnnouncementManagement({
       )
       .filter(
         (announcement) =>
-          category === 'All' || announcement.category === category,
-      )
-      .filter(
-        (announcement) =>
           priority === 'all' || announcement.priority === priority,
       )
       .filter(
@@ -163,7 +158,7 @@ export function AnnouncementManagement({
         (a, b) =>
           new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
       )
-  }, [announcements, query, statusFilter, category, priority])
+  }, [announcements, query, statusFilter, priority])
 
   if (!canManageAnnouncements(employee)) {
     return (
@@ -293,22 +288,6 @@ export function AnnouncementManagement({
               </button>
             ))}
           </div>
-        </div>
-      </div>
-
-      <div className="filter-group filter-group-category">
-        <span className="filter-label">Category</span>
-        <div className="filter-chips">
-          {['All', ...CATEGORIES].map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`filter-chip${category === value ? ' is-active' : ''}`}
-              onClick={() => setCategory(value)}
-            >
-              {value}
-            </button>
-          ))}
         </div>
       </div>
 
