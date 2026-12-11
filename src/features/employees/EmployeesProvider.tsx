@@ -146,7 +146,7 @@ export function EmployeesProvider({
 
   const updateEmployee = useCallback(
     async (id: string, input: EmployeeInput): Promise<RoleUpdateResult> => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('employees')
         .update({
           full_name: input.full_name,
@@ -154,6 +154,7 @@ export function EmployeesProvider({
           is_active: input.is_active,
         })
         .eq('id', id)
+        .select('id')
 
       if (error) {
         console.error('[Lomeza employees] update failed', {
@@ -161,6 +162,14 @@ export function EmployeesProvider({
           message: error.message,
         })
         return { success: false, error: error.message }
+      }
+
+      if (!data || data.length === 0) {
+        return {
+          success: false,
+          error:
+            'The employee was not updated. Confirm your admin permissions and that the employee still exists.',
+        }
       }
 
       await loadEmployees()
@@ -171,10 +180,11 @@ export function EmployeesProvider({
 
   const setEmployeeActive = useCallback(
     async (id: string, isActive: boolean): Promise<RoleUpdateResult> => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('employees')
         .update({ is_active: isActive })
         .eq('id', id)
+        .select('id')
 
       if (error) {
         console.error('[Lomeza employees] status update failed', {
@@ -182,6 +192,14 @@ export function EmployeesProvider({
           message: error.message,
         })
         return { success: false, error: error.message }
+      }
+
+      if (!data || data.length === 0) {
+        return {
+          success: false,
+          error:
+            'The employee status was not updated. Confirm your admin permissions.',
+        }
       }
 
       await loadEmployees()
