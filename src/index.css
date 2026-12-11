@@ -567,6 +567,70 @@ a {
   color: var(--error-text);
 }
 
+.action-banner {
+  position: fixed;
+  top: 5.25rem;
+  right: 1.5rem;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--error-border);
+  border-radius: var(--r-lg);
+  background: #fff8f8;
+  box-shadow: 0 18px 45px -20px rgba(11, 18, 34, 0.35);
+  color: var(--error-dark);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.action-banner-icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.05rem;
+  color: var(--error);
+}
+
+.action-banner-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.action-banner-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--error-dark);
+  cursor: pointer;
+}
+
+.action-banner-close:hover {
+  background: #fee2e2;
+}
+
+.action-banner-close svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .action-banner {
+    top: 4.5rem;
+    right: 1rem;
+    left: 1rem;
+    width: auto;
+  }
+}
+
 .alert-success {
   border-color: var(--success-border);
   background: var(--success-bg);

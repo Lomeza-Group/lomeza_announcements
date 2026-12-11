@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   Archive,
   Check,
   ClipboardCheck,
@@ -14,6 +15,7 @@ import {
   Send,
   ShieldX,
   Undo2,
+  X,
   XCircle,
 } from 'lucide-react'
 import { PlaceholderPage } from '../../components/layout/PlaceholderPage'
@@ -86,6 +88,18 @@ export function AnnouncementManagement({
   const [declining, setDeclining] = useState<Announcement | null>(null)
   const [declineReason, setDeclineReason] = useState('')
   const [declineError, setDeclineError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!statusError) {
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      setStatusError(null)
+    }, 7000)
+
+    return () => window.clearTimeout(timer)
+  }, [statusError])
 
   const handleStatusChange = async (
     action: (id: string) => Promise<{ success: boolean; error: string | null }>,
@@ -228,8 +242,20 @@ export function AnnouncementManagement({
       </div>
 
       {statusError && (
-        <div className="alert alert-error" role="alert">
-          {statusError}
+        <div className="action-banner" role="alert" aria-live="assertive">
+          <AlertTriangle
+            className="action-banner-icon"
+            aria-hidden="true"
+          />
+          <span className="action-banner-message">{statusError}</span>
+          <button
+            type="button"
+            className="action-banner-close"
+            onClick={() => setStatusError(null)}
+            aria-label="Dismiss message"
+          >
+            <X aria-hidden="true" />
+          </button>
         </div>
       )}
 
