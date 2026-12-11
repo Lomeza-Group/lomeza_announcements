@@ -1,15 +1,14 @@
+
 import { useEffect, useRef, useState } from 'react'
-import { Check, MapPin, Search, ShieldX, Users } from 'lucide-react'
+import { Check, MapPin, ShieldX } from 'lucide-react'
 import { PlaceholderPage } from '../../components/layout/PlaceholderPage'
 import type { EmployeeProfile } from '../../types/auth'
 import {
   canApproveAnnouncements,
   canManageAnnouncements,
 } from '../../utils/roles'
-import { isDemoModeEnabled } from '../demo/demoMode'
-import { useEmployees } from '../employees/employeesContext'
-import { ALL_LOCATIONS } from '../locations/locationTypes'
 import { useLocations } from '../locations/locationsContext'
+import { ALL_LOCATIONS } from '../locations/locationTypes'
 import { AttachmentList } from './AttachmentList'
 import { AttachmentUploader } from './AttachmentUploader'
 import {
@@ -69,10 +68,10 @@ export function AnnouncementEditor({
   onCancel,
   onSaved,
 }: AnnouncementEditorProps) {
-  const { createAnnouncement, updateAnnouncement, approveAnnouncement } =
-    useAnnouncements()
+  const { createAnnouncement, updateAnnouncement } = useAnnouncements()
+
   const isApprover = canApproveAnnouncements(employee)
-  const { employees } = useEmployees()
+
   const {
     expandTargetIds,
     getActiveLocations,
@@ -82,27 +81,35 @@ export function AnnouncementEditor({
   const [form, setForm] = useState<AnnouncementDraft>(() =>
     initial ? toDraft(initial) : EMPTY_DRAFT,
   )
+
   const [errors, setErrors] = useState<EditorErrors>({})
   const [isSaving, setIsSaving] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+
   const [attachments, setAttachments] = useState<AnnouncementAttachment[]>(
     () => initial?.attachments ?? [],
   )
+
   const [attachmentErrors, setAttachmentErrors] = useState<string[]>([])
+
   const [coverImagePath, setCoverImagePath] = useState<string | null>(
     initial?.coverImagePath ?? null,
   )
+
   const [coverImageAlt, setCoverImageAlt] = useState(
     initial?.coverImageAlt ?? '',
   )
+
   const [coverImageFile, setCoverImageFile] = useState<File | null>(
     initial?.coverImageFile ?? null,
   )
+
   const [coverImagePreviewUrl, setCoverImagePreviewUrl] = useState<
     string | null
   >(initial?.coverImagePreviewUrl ?? null)
+
   const [coverError, setCoverError] = useState<string | null>(null)
-  const [employeeSearch, setEmployeeSearch] = useState('')
+
   const sessionUrlsRef = useRef<Set<string>>(new Set())
   const savedRef = useRef(false)
 
@@ -133,9 +140,12 @@ export function AnnouncementEditor({
   }
 
   const isPublishedEdit = initial?.status === 'published'
+
   const isReviewEdit =
     isApprover &&
-    (initial?.status === 'editing' || initial?.status === 'pending_approval')
+    (initial?.status === 'editing' ||
+      initial?.status === 'pending_approval')
+
   const lockedForPublisher =
     !isApprover &&
     Boolean(initial) &&
@@ -156,7 +166,10 @@ export function AnnouncementEditor({
     key: K,
     value: AnnouncementDraft[K],
   ) => {
-    setForm((current) => ({ ...current, [key]: value }))
+    setForm((current) => ({
+      ...current,
+      [key]: value,
+    }))
   }
 
   const toggleLocation = (locationId: string) => {
@@ -164,9 +177,14 @@ export function AnnouncementEditor({
       let locations = current.targetLocations
 
       if (locationId === ALL_LOCATIONS) {
-        locations = locations.includes(ALL_LOCATIONS) ? [] : [ALL_LOCATIONS]
+        locations = locations.includes(ALL_LOCATIONS)
+          ? []
+          : [ALL_LOCATIONS]
       } else {
-        const withoutAll = locations.filter((item) => item !== ALL_LOCATIONS)
+        const withoutAll = locations.filter(
+          (item) => item !== ALL_LOCATIONS,
+        )
+
         locations = withoutAll.includes(locationId)
           ? withoutAll.filter((item) => item !== locationId)
           : [...withoutAll, locationId]
@@ -178,23 +196,30 @@ export function AnnouncementEditor({
         excludedEmployeeIds: [],
       }
     })
-    setEmployeeSearch('')
-    setErrors((current) => ({ ...current, targetLocations: undefined }))
+
+    setErrors((current) => ({
+      ...current,
+      targetLocations: undefined,
+    }))
   }
 
   const activeLocations = getActiveLocations()
+
   const activeLocationIds = new Set(
     activeLocations.map((location) => location.id),
   )
+
   const inactiveReferencedLocations = form.targetLocations
     .filter(
-      (id) => id !== ALL_LOCATIONS && !activeLocationIds.has(id),
+      (id) =>
+        id !== ALL_LOCATIONS && !activeLocationIds.has(id),
     )
     .map((id) => ({
       id,
       name: getLocationName(id) ?? id,
       inactive: true,
     }))
+
   const targetOptions = [
     ...activeLocations.map((location) => ({
       id: location.id,
@@ -204,55 +229,15 @@ export function AnnouncementEditor({
     ...inactiveReferencedLocations,
   ]
 
-  const targetScopeIds = form.targetLocations.includes(ALL_LOCATIONS)
-    ? new Set(activeLocations.map((location) => location.id))
-    : new Set(expandTargetIds(form.targetLocations))
-
-  const targetableEmployees = employees
-    .filter(
-      (employee) =>
-        employee.is_active &&
-        employee.location_id !== null &&
-        targetScopeIds.has(employee.location_id),
-    )
-    .sort((a, b) => a.full_name.localeCompare(b.full_name))
-
-  const excludedEmployeeIds = new Set(form.excludedEmployeeIds)
-  const normalizedEmployeeSearch = employeeSearch.trim().toLowerCase()
-  const visibleTargetableEmployees = targetableEmployees.filter((employee) =>
-    employee.full_name.toLowerCase().includes(normalizedEmployeeSearch),
-  )
-  const selectedEmployeeCount = targetableEmployees.filter(
-    (employee) => !excludedEmployeeIds.has(employee.id),
-  ).length
-
-  const toggleEmployee = (employeeId: string) => {
-    setForm((current) => ({
-      ...current,
-      excludedEmployeeIds: current.excludedEmployeeIds.includes(employeeId)
-        ? current.excludedEmployeeIds.filter((id) => id !== employeeId)
-        : [...current.excludedEmployeeIds, employeeId],
-    }))
-  }
-
-  const selectAllEmployees = () => {
-    setForm((current) => ({ ...current, excludedEmployeeIds: [] }))
-  }
-
-  const clearAllEmployees = () => {
-    setForm((current) => ({
-      ...current,
-      excludedEmployeeIds: targetableEmployees.map((employee) => employee.id),
-    }))
-  }
-
   const handleAddFiles = (files: File[]) => {
     const errors: string[] = []
     const additions: AnnouncementAttachment[] = []
 
     for (const file of files) {
       if (attachments.length + additions.length >= MAX_ATTACHMENTS) {
-        errors.push(`A maximum of ${MAX_ATTACHMENTS} attachments is allowed.`)
+        errors.push(
+          `A maximum of ${MAX_ATTACHMENTS} attachments is allowed.`,
+        )
         break
       }
 
@@ -264,7 +249,10 @@ export function AnnouncementEditor({
       }
 
       if (
-        isDuplicateAttachment([...attachments, ...additions], file)
+        isDuplicateAttachment(
+          [...attachments, ...additions],
+          file,
+        )
       ) {
         errors.push(`"${file.name}" is already attached.`)
         continue
@@ -284,16 +272,24 @@ export function AnnouncementEditor({
     }
 
     if (additions.length > 0) {
-      setAttachments((current) => [...current, ...additions])
+      setAttachments((current) => [
+        ...current,
+        ...additions,
+      ])
     }
 
     setAttachmentErrors(errors)
   }
 
   const handleRemoveAttachment = (id: string) => {
-    const target = attachments.find((attachment) => attachment.id === id)
+    const target = attachments.find(
+      (attachment) => attachment.id === id,
+    )
 
-    if (target?.previewUrl && sessionUrlsRef.current.has(target.previewUrl)) {
+    if (
+      target?.previewUrl &&
+      sessionUrlsRef.current.has(target.previewUrl)
+    ) {
       URL.revokeObjectURL(target.previewUrl)
       sessionUrlsRef.current.delete(target.previewUrl)
     }
@@ -320,7 +316,9 @@ export function AnnouncementEditor({
     }
 
     const previewUrl = URL.createObjectURL(file)
+
     sessionUrlsRef.current.add(previewUrl)
+
     setCoverImagePreviewUrl(previewUrl)
     setCoverImageFile(file)
     setCoverImagePath(null)
@@ -354,8 +352,12 @@ export function AnnouncementEditor({
       nextErrors.content = 'Enter announcement content.'
     }
 
-    if (status === 'published' && form.targetLocations.length === 0) {
-      nextErrors.targetLocations = 'Select at least one target audience before publishing.'
+    if (
+      status === 'published' &&
+      form.targetLocations.length === 0
+    ) {
+      nextErrors.targetLocations =
+        'Select at least one target audience before publishing.'
     }
 
     if (
@@ -398,6 +400,7 @@ export function AnnouncementEditor({
 
       savedRef.current = true
       sessionUrlsRef.current.clear()
+
       setIsSaving(false)
       onSaved()
     } catch (error) {
@@ -406,6 +409,7 @@ export function AnnouncementEditor({
           ? error.message
           : 'Unable to save the announcement.',
       )
+
       setIsSaving(false)
     }
   }
@@ -414,7 +418,10 @@ export function AnnouncementEditor({
     <div className="editor-page">
       <div className="editor-header">
         <div>
-          <h1>{initial ? 'Edit announcement' : 'Create announcement'}</h1>
+          <h1>
+            {initial ? 'Edit announcement' : 'Create announcement'}
+          </h1>
+
           <p>
             {initial
               ? 'Update the announcement details below.'
@@ -423,6 +430,7 @@ export function AnnouncementEditor({
                 : 'Compose a new announcement. An admin will review it before it is published.'}
           </p>
         </div>
+
         <button
           type="button"
           className="btn btn-ghost"
@@ -433,20 +441,25 @@ export function AnnouncementEditor({
         </button>
       </div>
 
-      <form className="editor-form" onSubmit={(event) => event.preventDefault()}>
-        {initial?.status === 'rejected' && initial.rejectionReason && (
-          <p className="rejection-note">
-            Sent back by {initial.rejectedBy ?? 'an admin'}:{' '}
-            {initial.rejectionReason}
-          </p>
-        )}
+      <form
+        className="editor-form"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        {initial?.status === 'rejected' &&
+          initial.rejectionReason && (
+            <p className="rejection-note">
+              Sent back by {initial.rejectedBy ?? 'an admin'}:{' '}
+              {initial.rejectionReason}
+            </p>
+          )}
 
         {isReviewEdit && initial && (
           <p className="review-banner">
             You are reviewing a post from{' '}
-            <strong>{formatAuthorLine(initial)}</strong>. Your changes will be
-            recorded as &ldquo;Edited by {employee.full_name}&rdquo; and the
-            publisher will not be able to withdraw it while you edit.
+            <strong>{formatAuthorLine(initial)}</strong>. Your changes
+            will be recorded as &ldquo;Edited by{' '}
+            {employee.full_name}&rdquo; and the publisher will not be
+            able to withdraw it while you edit.
           </p>
         )}
 
@@ -455,37 +468,55 @@ export function AnnouncementEditor({
 
           <div className="form-field">
             <label htmlFor="editor-title">Title</label>
+
             <input
               id="editor-title"
               className="editor-input"
               value={form.title}
-              onChange={(event) => setField('title', event.target.value)}
+              onChange={(event) =>
+                setField('title', event.target.value)
+              }
               placeholder="Enter a clear announcement title"
             />
-            {errors.title && <p className="field-error">{errors.title}</p>}
+
+            {errors.title && (
+              <p className="field-error">{errors.title}</p>
+            )}
           </div>
 
           <div className="form-field">
             <label htmlFor="editor-content">Content</label>
+
             <textarea
               id="editor-content"
               className="editor-textarea"
               rows={8}
               value={form.content}
-              onChange={(event) => setField('content', event.target.value)}
+              onChange={(event) =>
+                setField('content', event.target.value)
+              }
               placeholder="Write the announcement content"
             />
-            {errors.content && <p className="field-error">{errors.content}</p>}
+
+            {errors.content && (
+              <p className="field-error">{errors.content}</p>
+            )}
           </div>
 
           <div className="editor-row">
             <div className="form-field">
               <label htmlFor="editor-category">Category</label>
+
               <select
                 id="editor-category"
                 className="editor-select"
                 value={form.category}
-                onChange={(event) => setField('category', event.target.value)}
+                onChange={(event) =>
+                  setField(
+                    'category',
+                    event.target.value as AnnouncementDraft['category'],
+                  )
+                }
               >
                 {CATEGORIES.map((category) => (
                   <option key={category} value={category}>
@@ -497,6 +528,7 @@ export function AnnouncementEditor({
 
             <div className="form-field">
               <label htmlFor="editor-priority">Priority</label>
+
               <select
                 id="editor-priority"
                 className="editor-select"
@@ -520,6 +552,7 @@ export function AnnouncementEditor({
 
         <section className="editor-section">
           <h2>Announcement Cover Image</h2>
+
           <CoverImageUploader
             previewUrl={coverImagePreviewUrl}
             alt={coverImageAlt}
@@ -532,6 +565,7 @@ export function AnnouncementEditor({
 
         <section className="editor-section">
           <h2>Attachments</h2>
+
           <AttachmentUploader
             attachmentCount={attachments.length}
             maxAttachments={MAX_ATTACHMENTS}
@@ -539,6 +573,7 @@ export function AnnouncementEditor({
             onAddFiles={handleAddFiles}
             onDismissErrors={() => setAttachmentErrors([])}
           />
+
           <AttachmentList
             attachments={attachments}
             onRemove={handleRemoveAttachment}
@@ -547,7 +582,10 @@ export function AnnouncementEditor({
 
         <section className="editor-section">
           <h2>Target audience</h2>
-          <p className="editor-hint">Select one or more locations.</p>
+
+          <p className="editor-hint">
+            Select one or more locations.
+          </p>
 
           <div className="location-options">
             <button
@@ -562,6 +600,7 @@ export function AnnouncementEditor({
             >
               <MapPin aria-hidden="true" />
               <span>All locations</span>
+
               {form.targetLocations.includes(ALL_LOCATIONS) && (
                 <Check aria-hidden="true" />
               )}
@@ -581,10 +620,12 @@ export function AnnouncementEditor({
                   aria-pressed={selected}
                 >
                   <MapPin aria-hidden="true" />
+
                   <span>
                     {option.name}
                     {option.inactive ? ' (inactive)' : ''}
                   </span>
+
                   {selected && <Check aria-hidden="true" />}
                 </button>
               )
@@ -592,105 +633,9 @@ export function AnnouncementEditor({
           </div>
 
           {errors.targetLocations && (
-            <p className="field-error">{errors.targetLocations}</p>
-          )}
-
-          {/*
-            Recipient selection is demo-only for now: it lists the demo
-            employees, and per-person exclusions are not saved to the database
-            yet. Showing it in real mode would suggest people were excluded
-            when they were not.
-          */}
-          {isDemoModeEnabled && form.targetLocations.length > 0 && (
-            <div className="recipient-panel">
-              <div className="recipient-panel-header">
-                <div>
-                  <h3>
-                    <Users aria-hidden="true" />
-                    Recipients
-                  </h3>
-                  <p>
-                    {selectedEmployeeCount} of {targetableEmployees.length}{' '}
-                    selected. Everyone under the selected locations is
-                    selected by default.
-                  </p>
-                </div>
-                <div className="recipient-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={selectAllEmployees}
-                    disabled={targetableEmployees.length === 0}
-                  >
-                    Select all
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={clearAllEmployees}
-                    disabled={targetableEmployees.length === 0}
-                  >
-                    Clear all
-                  </button>
-                </div>
-              </div>
-
-              <div className="feed-search recipient-search">
-                <Search className="search-icon" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={employeeSearch}
-                  onChange={(event) =>
-                    setEmployeeSearch(event.target.value)
-                  }
-                  placeholder="Search employees by name"
-                  aria-label="Search announcement recipients by name"
-                />
-              </div>
-
-              {targetableEmployees.length === 0 ? (
-                <p className="recipient-empty">
-                  No active employees are assigned to the selected locations.
-                </p>
-              ) : visibleTargetableEmployees.length === 0 ? (
-                <p className="recipient-empty">
-                  No employees match your search.
-                </p>
-              ) : (
-                <div className="recipient-list">
-                  {visibleTargetableEmployees.map((targetEmployee) => {
-                    const selected =
-                      !excludedEmployeeIds.has(targetEmployee.id)
-
-                    return (
-                      <label
-                        key={targetEmployee.id}
-                        className={`recipient-row${
-                          selected ? ' is-selected' : ''
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selected}
-                          onChange={() =>
-                            toggleEmployee(targetEmployee.id)
-                          }
-                        />
-                        <span className="recipient-info">
-                          <span className="recipient-name">
-                            {targetEmployee.full_name}
-                          </span>
-                          <span className="recipient-location">
-                            {getLocationName(targetEmployee.location_id) ??
-                              '—'}
-                          </span>
-                        </span>
-                      </label>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+            <p className="field-error">
+              {errors.targetLocations}
+            </p>
           )}
         </section>
 
@@ -711,6 +656,7 @@ export function AnnouncementEditor({
               >
                 Save changes
               </button>
+
               <button
                 type="button"
                 className="btn btn-primary"
@@ -739,16 +685,20 @@ export function AnnouncementEditor({
               >
                 Save as Draft
               </button>
+
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void submit('published')}
                 disabled={isSaving}
               >
-                Publish Announcement
+                {isApprover
+                  ? 'Publish Announcement'
+                  : 'Submit Announcement'}
               </button>
             </>
           )}
+
           <button
             type="button"
             className="btn btn-ghost"

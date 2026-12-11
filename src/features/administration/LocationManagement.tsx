@@ -152,6 +152,7 @@ export function LocationManagement({
     }
   }
 
+  
   const confirmDeactivate = async () => {
     if (!deactivating || isChangingStatus) {
       return
@@ -160,25 +161,42 @@ export function LocationManagement({
     setIsChangingStatus(true)
 
     try {
-      const result = await await setLocationActive(deactivating.id, false)
+      const result = await setLocationActive(deactivating.id, false)
 
-    if (result.success) {
-      setNotice({
-        type: 'success',
-        message: `${deactivating.name} has been deactivated.`,
-      })
-    } else {
+      if (result.success) {
+        setNotice({
+          type: 'success',
+          message: `${deactivating.name} has been deactivated.`,
+        })
+      } else {
+        setNotice({
+          type: 'error',
+          message: result.error ?? 'Unable to deactivate location.',
+        })
+      }
+
+      setDeactivating(null)
+    } catch (error) {
+      console.error('[Lomeza locations] deactivation failed', error)
+
       setNotice({
         type: 'error',
-        message: result.error ?? 'Unable to deactivate location.',
+        message: 'An unexpected error occurred while deactivating the location.',
       })
+    } finally {
+      setIsChangingStatus(false)
     }
-
-    setDeactivating(null)
   }
 
   const reactivate = async (location: LocationRecord) => {
-    const result = await setLocationActive(location.id, true)
+    if (isChangingStatus) {
+      return
+    }
+
+    setIsChangingStatus(true)
+
+    try {
+      const result = await setLocationActive(location.id, true)
 
       if (result.success) {
         setNotice({
@@ -487,7 +505,7 @@ export function LocationManagement({
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() => void () => void confirmDeactivate()()}
+                      onClick={() => void confirmDeactivate()}
                       disabled={isChangingStatus}
                     >
                       {isChangingStatus ? 'Please wait...' : 'Deactivate'}
