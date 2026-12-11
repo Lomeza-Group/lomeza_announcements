@@ -4453,6 +4453,24 @@ a {
   background: var(--surface);
 }
 
+.attachment-document-open {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attachment-document-open:hover .attachment-name {
+  color: var(--brand);
+}
+
 .attachment-document-icon {
   display: grid;
   place-items: center;

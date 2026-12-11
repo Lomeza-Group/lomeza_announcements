@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { getCategoryCoverStyle } from './coverImage'
 import './announcementCover.css'
 
@@ -24,6 +25,22 @@ export function AnnouncementCover({
   className,
 }: Props) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+
+  useEffect(() => {
+    if (!lightboxOpen) {
+      return
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setLightboxOpen(false)
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [lightboxOpen])
 
   if (!coverImagePreviewUrl) {
     return null
@@ -40,14 +57,58 @@ export function AnnouncementCover({
       style={showImage ? undefined : { background: gradient }}
     >
       {showImage ? (
-        <img
-          src={coverImagePreviewUrl}
-          alt={coverImageAlt ?? ''}
-          loading="lazy"
-          onError={() => setFailedUrl(coverImagePreviewUrl)}
-        />
+        <button
+          type="button"
+          className="announcement-cover-open"
+          onClick={(event) => {
+            event.stopPropagation()
+            setLightboxOpen(true)
+          }}
+          aria-label="View full cover image"
+        >
+          <img
+            src={coverImagePreviewUrl}
+            alt={coverImageAlt ?? ''}
+            loading="lazy"
+            onError={() => setFailedUrl(coverImagePreviewUrl)}
+          />
+        </button>
       ) : (
         <Icon className="announcement-cover-icon" />
+      )}
+
+      {lightboxOpen && showImage && (
+        <div
+          className="attachment-lightbox"
+          onClick={(event) => {
+            event.stopPropagation()
+            setLightboxOpen(false)
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cover image preview"
+        >
+          <div
+            className="attachment-lightbox-content"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <img
+              src={coverImagePreviewUrl}
+              alt={coverImageAlt ?? ''}
+            />
+            {coverImageAlt && (
+              <p className="attachment-lightbox-caption">{coverImageAlt}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            className="attachment-lightbox-close"
+            onClick={() => setLightboxOpen(false)}
+            aria-label="Close preview"
+          >
+            <X aria-hidden="true" />
+          </button>
+        </div>
       )}
     </div>
   )

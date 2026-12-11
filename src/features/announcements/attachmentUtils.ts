@@ -151,6 +151,24 @@ export function createAttachment(
   }
 }
 
+export function openAttachmentFile(
+  attachment: AnnouncementAttachment,
+): void {
+  const url = attachment.file
+    ? URL.createObjectURL(attachment.file)
+    : (attachment.previewUrl ?? null)
+
+  if (!url) {
+    return
+  }
+
+  window.open(url, '_blank', 'noopener,noreferrer')
+
+  if (attachment.file) {
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
+}
+
 export function downloadAttachmentFile(
   attachment: AnnouncementAttachment,
 ): void {

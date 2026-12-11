@@ -7,6 +7,7 @@ import {
   getFileTypeLabel,
   isImageFile,
   isPdfFile,
+  openAttachmentFile,
 } from './attachmentUtils'
 import type { AnnouncementAttachment } from './types'
 
@@ -124,17 +125,29 @@ export function AttachmentPreview({
 
             return (
               <div className="attachment-document-card" key={attachment.id}>
-                <span className="attachment-document-icon">
-                  <AttachmentIcon attachment={attachment} />
-                </span>
-
-                <span className="attachment-document-info">
-                  <span className="attachment-name">{attachment.fileName}</span>
-                  <span className="attachment-meta">
-                    {formatFileSize(attachment.fileSize)} ·{' '}
-                    {getFileTypeLabel(attachment.fileName, attachment.fileType)}
+                <button
+                  type="button"
+                  className="attachment-document-open"
+                  onClick={() => openAttachmentFile(attachment)}
+                  aria-label={`Open ${attachment.fileName}`}
+                >
+                  <span className="attachment-document-icon">
+                    <AttachmentIcon attachment={attachment} />
                   </span>
-                </span>
+
+                  <span className="attachment-document-info">
+                    <span className="attachment-name">
+                      {attachment.fileName}
+                    </span>
+                    <span className="attachment-meta">
+                      {formatFileSize(attachment.fileSize)} Â·{' '}
+                      {getFileTypeLabel(
+                        attachment.fileName,
+                        attachment.fileType,
+                      )}
+                    </span>
+                  </span>
+                </button>
 
                 <span className="attachment-actions">
                   {canPreviewPdf && (
