@@ -9,13 +9,11 @@ import { AnnouncementEditor } from '../features/announcements/AnnouncementEditor
 import { AnnouncementFeed } from '../features/announcements/AnnouncementFeed'
 import { AnnouncementManagement } from '../features/announcements/AnnouncementManagement'
 import { AnnouncementsProvider } from '../features/announcements/AnnouncementsProvider'
-import { Dashboard } from '../features/dashboard/Dashboard'
 import { useEmployees } from '../features/employees/employeesContext'
 import { EmployeesProvider } from '../features/employees/EmployeesProvider'
 import { LocationsProvider } from '../features/locations/LocationsProvider'
 import {
   canAccessAdministration,
-  canAccessEmployeeOverview,
   canManageAnnouncements,
 } from '../utils/roles'
 import { VIEW_TITLES } from './navigation'
@@ -23,8 +21,6 @@ import type { AppView } from './navigation'
 
 function isViewAllowed(view: AppView, employee: EmployeeProfile): boolean {
   switch (view) {
-    case 'dashboard':
-      return canAccessEmployeeOverview(employee)
     case 'manage':
     case 'create':
       return canManageAnnouncements(employee)
@@ -120,9 +116,6 @@ function AppShell({ employee }: { employee: EmployeeProfile }) {
         />
 
         <main className="app-content">
-          {activeView === 'dashboard' && (
-            <Dashboard employee={effectiveEmployee} onNavigate={navigate} />
-          )}
           {activeView === 'announcements' && (
             <AnnouncementFeed employee={effectiveEmployee} />
           )}

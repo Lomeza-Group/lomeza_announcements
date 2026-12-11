@@ -4,7 +4,6 @@ import type { EmployeeProfile } from '../../types/auth'
 import { useAuth } from '../../hooks/useAuth'
 import {
   canAccessAdministration,
-  canAccessEmployeeOverview,
   canManageAnnouncements,
 } from '../../utils/roles'
 import { ADMIN_NAV, MAIN_NAV, MANAGEMENT_NAV } from '../../layouts/navigation'
@@ -42,13 +41,8 @@ export function Sidebar({
     }
   }
 
-  const mainItems = canAccessEmployeeOverview(employee)
-    ? MAIN_NAV
-    : MAIN_NAV.filter(
-        (item) => item.view !== 'dashboard',
-      )
   const groups: { title: string; items: NavItem[] }[] = [
-    { title: 'Main', items: mainItems },
+    { title: 'Main', items: MAIN_NAV },
   ]
 
   if (canManageAnnouncements(employee)) {

@@ -1,7 +1,6 @@
 import {
   FilePlus2,
   FolderOpen,
-  LayoutDashboard,
   MapPin,
   Megaphone,
   ShieldCheck,
@@ -10,7 +9,6 @@ import {
 import type { LucideIcon } from 'lucide-react'
 
 export type AppView =
-  | 'dashboard'
   | 'announcements'
   | 'manage'
   | 'create'
@@ -25,7 +23,6 @@ export interface NavItem {
 }
 
 export const MAIN_NAV: NavItem[] = [
-  { view: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { view: 'announcements', label: 'Announcements', icon: Megaphone },
 ]
 
@@ -41,7 +38,6 @@ export const ADMIN_NAV: NavItem[] = [
 ]
 
 export const VIEW_TITLES: Record<AppView, string> = {
-  dashboard: 'Dashboard',
   announcements: 'Announcements',
   manage: 'Manage Announcements',
   create: 'Create Announcement',
