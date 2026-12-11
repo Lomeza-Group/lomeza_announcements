@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { EmployeeProfile } from '../types/auth'
+import { LoadingScreen } from '../components/auth/AccessState'
 import { Sidebar } from '../components/layout/Sidebar'
 import { Topbar } from '../components/layout/Topbar'
 import { EmployeeDirectory } from '../features/administration/EmployeeDirectory'
@@ -8,9 +10,11 @@ import { RoleManagement } from '../features/administration/RoleManagement'
 import { AnnouncementEditor } from '../features/announcements/AnnouncementEditor'
 import { AnnouncementFeed } from '../features/announcements/AnnouncementFeed'
 import { AnnouncementManagement } from '../features/announcements/AnnouncementManagement'
+import { useAnnouncements } from '../features/announcements/announcementsContext'
 import { AnnouncementsProvider } from '../features/announcements/AnnouncementsProvider'
 import { MyAcknowledgements } from '../features/announcements/MyAcknowledgements'
 import { Dashboard } from '../features/dashboard/Dashboard'
+import { isDemoModeEnabled } from '../features/demo/demoMode'
 import { useEmployees } from '../features/employees/employeesContext'
 import { EmployeesProvider } from '../features/employees/EmployeesProvider'
 import { LocationsProvider } from '../features/locations/LocationsProvider'
@@ -21,6 +25,24 @@ import {
 } from '../utils/roles'
 import { VIEW_TITLES } from './navigation'
 import type { AppView } from './navigation'
+
+// These modules import the Supabase client, which throws when the environment
+// variables are missing (demo mode). Loading them lazily keeps demo mode safe.
+const SupabaseLocationsProvider = lazy(() =>
+  import('../features/locations/SupabaseLocationsProvider').then((module) => ({
+    default: module.SupabaseLocationsProvider,
+  })),
+)
+const SupabaseAnnouncementsProvider = lazy(() =>
+  import('../features/announcements/SupabaseAnnouncementsProvider').then(
+    (module) => ({ default: module.SupabaseAnnouncementsProvider }),
+  ),
+)
+const NotificationBell = lazy(() =>
+  import('../features/notifications/NotificationBell').then((module) => ({
+    default: module.NotificationBell,
+  })),
+)
 
 function isViewAllowed(view: AppView, employee: EmployeeProfile): boolean {
   switch (view) {
@@ -40,14 +62,43 @@ function isViewAllowed(view: AppView, employee: EmployeeProfile): boolean {
 }
 
 export function AppLayout({ employee }: { employee: EmployeeProfile }) {
+  if (isDemoModeEnabled) {
+    return (
+      <EmployeesProvider currentEmployeeId={employee.id}>
+        <LocationsProvider>
+          <AnnouncementsProvider employee={employee}>
+            <AppShell employee={employee} />
+          </AnnouncementsProvider>
+        </LocationsProvider>
+      </EmployeesProvider>
+    )
+  }
+
+  // Real mode: announcements and locations come from Supabase.
   return (
     <EmployeesProvider currentEmployeeId={employee.id}>
-      <LocationsProvider>
-        <AnnouncementsProvider employee={employee}>
-          <AppShell employee={employee} />
-        </AnnouncementsProvider>
-      </LocationsProvider>
+      <Suspense fallback={<LoadingScreen />}>
+        <SupabaseLocationsProvider>
+          <SupabaseAnnouncementsProvider employee={employee}>
+            <AppShell employee={employee} />
+          </SupabaseAnnouncementsProvider>
+        </SupabaseLocationsProvider>
+      </Suspense>
     </EmployeesProvider>
+  )
+}
+
+function LoadErrorBanner(): ReactNode {
+  const { loadError } = useAnnouncements()
+
+  if (!loadError) {
+    return null
+  }
+
+  return (
+    <p className="field-error" role="alert">
+      {loadError}
+    </p>
   )
 }
 
@@ -92,7 +143,14 @@ function AppShell({ employee }: { employee: EmployeeProfile }) {
           onToggleDrawer={() => setDrawerOpen(true)}
         />
 
+        {!isDemoModeEnabled && canManageAnnouncements(effectiveEmployee) && (
+          <Suspense fallback={null}>
+            <NotificationBell onOpen={() => navigate('manage')} />
+          </Suspense>
+        )}
+
         <main className="app-content">
+          <LoadErrorBanner />
           {activeView === 'dashboard' && (
             <Dashboard employee={effectiveEmployee} onNavigate={navigate} />
           )}

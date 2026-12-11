@@ -154,9 +154,8 @@ export function createAttachment(
 export function downloadAttachmentFile(
   attachment: AnnouncementAttachment,
 ): void {
-  const url = attachment.file
-    ? URL.createObjectURL(attachment.file)
-    : (attachment.previewUrl ?? null)
+  const fileUrl = attachment.file ? URL.createObjectURL(attachment.file) : null
+  const url = attachment.downloadUrl ?? fileUrl ?? attachment.previewUrl ?? null
 
   if (!url) {
     return
@@ -170,7 +169,7 @@ export function downloadAttachmentFile(
   anchor.click()
   anchor.remove()
 
-  if (attachment.file) {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  if (fileUrl) {
+    window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000)
   }
 }

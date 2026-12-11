@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, MapPin, Search, ShieldX, Users } from 'lucide-react'
 import { PlaceholderPage } from '../../components/layout/PlaceholderPage'
 import type { EmployeeProfile } from '../../types/auth'
-import { canManageAnnouncements } from '../../utils/roles'
+import {
+  canApproveAnnouncements,
+  canManageAnnouncements,
+} from '../../utils/roles'
+import { isDemoModeEnabled } from '../demo/demoMode'
 import { useEmployees } from '../employees/employeesContext'
 import { ALL_LOCATIONS } from '../locations/locationTypes'
 import { useLocations } from '../locations/locationsContext'
@@ -22,6 +26,7 @@ import {
   toPollDraft,
   validatePollDraft,
 } from './pollUtils'
+import { formatAuthorLine, settle } from './approval'
 import { useAnnouncements } from './announcementsContext'
 import type {
   Announcement,
@@ -76,7 +81,9 @@ export function AnnouncementEditor({
   onCancel,
   onSaved,
 }: AnnouncementEditorProps) {
-  const { createAnnouncement, updateAnnouncement } = useAnnouncements()
+  const { createAnnouncement, updateAnnouncement, approveAnnouncement } =
+    useAnnouncements()
+  const isApprover = canApproveAnnouncements(employee)
   const { employees } = useEmployees()
   const {
     expandTargetIds,
@@ -89,6 +96,7 @@ export function AnnouncementEditor({
   )
   const [errors, setErrors] = useState<EditorErrors>({})
   const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<AnnouncementAttachment[]>(
     () => initial?.attachments ?? [],
   )
@@ -145,6 +153,24 @@ export function AnnouncementEditor({
   }
 
   const isPublishedEdit = initial?.status === 'published'
+  const isReviewEdit =
+    isApprover &&
+    (initial?.status === 'editing' || initial?.status === 'pending_approval')
+  const lockedForPublisher =
+    !isApprover &&
+    Boolean(initial) &&
+    initial?.status !== 'draft' &&
+    initial?.status !== 'rejected'
+
+  if (lockedForPublisher) {
+    return (
+      <PlaceholderPage
+        icon={ShieldX}
+        title="This announcement is locked"
+        description="It has been sent for approval or is already published. You can withdraw it from Manage Announcements while it is still pending."
+      />
+    )
+  }
 
   const setField = <K extends keyof AnnouncementDraft>(
     key: K,
@@ -351,7 +377,9 @@ export function AnnouncementEditor({
     setPollErrors([])
   }
 
-  const submit = (status?: 'draft' | 'published') => {
+  const submit = async (
+    status?: 'draft' | 'published' | 'pending_approval',
+  ) => {
     const nextErrors: EditorErrors = {}
 
     if (!form.title.trim()) {
@@ -362,8 +390,12 @@ export function AnnouncementEditor({
       nextErrors.content = 'Enter announcement content.'
     }
 
-    if (status === 'published' && form.targetLocations.length === 0) {
-      nextErrors.targetLocations = 'Select at least one target audience before publishing.'
+    if (
+      (status === 'published' || status === 'pending_approval') &&
+      form.targetLocations.length === 0
+    ) {
+      nextErrors.targetLocations =
+        'Select at least one target audience before publishing or sending for approval.'
     }
 
     const pollValidation = pollEnabled
@@ -383,6 +415,7 @@ export function AnnouncementEditor({
 
     setErrors({})
     setPollErrors([])
+    setSaveError(null)
     setIsSaving(true)
 
     const draft: AnnouncementDraft = {
@@ -394,15 +427,36 @@ export function AnnouncementEditor({
       poll: pollEnabled ? pollDraft : null,
     }
 
+    let result
     if (initial) {
-      updateAnnouncement(initial.id, draft, status, attachments)
+      if (isReviewEdit && status === 'published') {
+        // Admin saves their edits and approves in one step.
+        result = await settle(
+          updateAnnouncement(initial.id, draft, undefined, attachments),
+        )
+        if (result.success) {
+          result = await settle(approveAnnouncement(initial.id))
+        }
+      } else {
+        result = await settle(
+          updateAnnouncement(initial.id, draft, status, attachments),
+        )
+      }
     } else {
-      createAnnouncement(draft, employee.full_name, status, attachments)
+      result = await settle(
+        createAnnouncement(draft, employee.full_name, status, attachments),
+      )
+    }
+
+    setIsSaving(false)
+
+    if (!result.success) {
+      setSaveError(result.error)
+      return
     }
 
     savedRef.current = true
     sessionUrlsRef.current.clear()
-    setIsSaving(false)
     onSaved()
   }
 
@@ -414,7 +468,9 @@ export function AnnouncementEditor({
           <p>
             {initial
               ? 'Update the announcement details below.'
-              : 'Compose a new announcement for the Lomeza workforce.'}
+              : isApprover
+                ? 'Compose a new announcement for the Lomeza workforce.'
+                : 'Compose a new announcement. An admin will review it before it is published.'}
           </p>
         </div>
         <button
@@ -428,6 +484,22 @@ export function AnnouncementEditor({
       </div>
 
       <form className="editor-form" onSubmit={(event) => event.preventDefault()}>
+        {initial?.status === 'rejected' && initial.rejectionReason && (
+          <p className="rejection-note">
+            Sent back by {initial.rejectedBy ?? 'an admin'}:{' '}
+            {initial.rejectionReason}
+          </p>
+        )}
+
+        {isReviewEdit && initial && (
+          <p className="review-banner">
+            You are reviewing a post from{' '}
+            <strong>{formatAuthorLine(initial)}</strong>. Your changes will be
+            recorded as &ldquo;Edited by {employee.full_name}&rdquo; and the
+            publisher will not be able to withdraw it while you edit.
+          </p>
+        )}
+
         <section className="editor-section">
           <h2>Basic information</h2>
 
@@ -585,7 +657,13 @@ export function AnnouncementEditor({
             <p className="field-error">{errors.targetLocations}</p>
           )}
 
-          {form.targetLocations.length > 0 && (
+          {/*
+            Recipient selection is demo-only for now: it lists the demo
+            employees, and per-person exclusions are not saved to the database
+            yet. Showing it in real mode would suggest people were excluded
+            when they were not.
+          */}
+          {isDemoModeEnabled && form.targetLocations.length > 0 && (
             <div className="recipient-panel">
               <div className="recipient-panel-header">
                 <div>
@@ -735,12 +813,37 @@ export function AnnouncementEditor({
           </div>
         </section>
 
+        {saveError && (
+          <p className="field-error" role="alert">
+            {saveError}
+          </p>
+        )}
+
         <div className="editor-actions">
-          {isPublishedEdit ? (
+          {isReviewEdit ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void submit(undefined)}
+                disabled={isSaving}
+              >
+                Save changes
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void submit('published')}
+                disabled={isSaving}
+              >
+                Save &amp; approve
+              </button>
+            </>
+          ) : isPublishedEdit ? (
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => submit(undefined)}
+              onClick={() => void submit(undefined)}
               disabled={isSaving}
             >
               Save changes
@@ -750,19 +853,30 @@ export function AnnouncementEditor({
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => submit('draft')}
+                onClick={() => void submit('draft')}
                 disabled={isSaving}
               >
                 Save as Draft
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => submit('published')}
-                disabled={isSaving}
-              >
-                Publish Announcement
-              </button>
+              {isApprover ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void submit('published')}
+                  disabled={isSaving}
+                >
+                  Publish Announcement
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void submit('pending_approval')}
+                  disabled={isSaving}
+                >
+                  Send for approval
+                </button>
+              )}
             </>
           )}
           <button

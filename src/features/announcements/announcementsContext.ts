@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type {
   AcknowledgeResult,
+  ActionResult,
   Announcement,
   AnnouncementAcknowledgement,
   AnnouncementAttachment,
@@ -20,25 +21,47 @@ export interface AcknowledgementOverview {
   total: number
 }
 
+type MaybePromise<T> = T | Promise<T>
+
+export type MutationOutcome = ActionResult | string | void
+
 export interface AnnouncementsContextValue {
   announcements: Announcement[]
   acknowledgements: AnnouncementAcknowledgement[]
+
+  /** Only set by the Supabase provider. */
+  isLoading?: boolean
+  loadError?: string | null
+  refresh?: () => Promise<void>
+
   createAnnouncement: (
     draft: AnnouncementDraft,
     author: string,
     status?: AnnouncementStatus,
     attachments?: AnnouncementAttachment[],
-  ) => string
+  ) => MaybePromise<MutationOutcome>
   updateAnnouncement: (
     id: string,
     draft: AnnouncementDraft,
     status?: AnnouncementStatus,
     attachments?: AnnouncementAttachment[],
-  ) => void
-  publishAnnouncement: (id: string) => void
-  archiveAnnouncement: (id: string) => void
-  returnToDraft: (id: string) => void
-  acknowledgeAnnouncement: (announcementId: string) => AcknowledgeResult
+  ) => MaybePromise<MutationOutcome>
+  publishAnnouncement: (id: string) => MaybePromise<MutationOutcome>
+  archiveAnnouncement: (id: string) => MaybePromise<MutationOutcome>
+  returnToDraft: (id: string) => MaybePromise<MutationOutcome>
+
+  submitForApproval: (id: string) => MaybePromise<ActionResult>
+  withdrawSubmission: (id: string) => MaybePromise<ActionResult>
+  startEditing: (id: string) => MaybePromise<ActionResult>
+  approveAnnouncement: (id: string) => MaybePromise<ActionResult>
+  rejectAnnouncement: (
+    id: string,
+    reason: string,
+  ) => MaybePromise<ActionResult>
+
+  acknowledgeAnnouncement: (
+  announcementId: string,
+) => MaybePromise<AcknowledgeResult>
   hasAcknowledged: (announcementId: string, employeeId: string) => boolean
   getAcknowledgementCount: (announcementId: string) => number
   getAcknowledgements: (
@@ -46,10 +69,10 @@ export interface AnnouncementsContextValue {
   ) => AnnouncementAcknowledgement[]
   getPendingAcknowledgements: (employeeId: string) => Announcement[]
   getAcknowledgementOverview: (employeeId: string) => AcknowledgementOverview
-  castPollVote: (
+    castPollVote: (
     announcementId: string,
     selectedOptionIds: string[],
-  ) => PollVoteResult
+  ) => MaybePromise<PollVoteResult>
 }
 
 export const AnnouncementsContext =

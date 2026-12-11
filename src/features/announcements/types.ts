@@ -1,8 +1,27 @@
 export type AnnouncementPriority = 'low' | 'normal' | 'high' | 'urgent'
 
-export type AnnouncementStatus = 'draft' | 'published' | 'archived'
+/**
+ * draft             – only the author can see it
+ * pending_approval  – submitted by a publisher, waiting for an admin
+ * editing           – an admin has opened it to edit; locked for the publisher
+ * rejected          – sent back by an admin with a reason
+ * published         – live
+ * archived          – no longer live
+ */
+export type AnnouncementStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'editing'
+  | 'rejected'
+  | 'published'
+  | 'archived'
 
 export interface AcknowledgeResult {
+  success: boolean
+  error: string | null
+}
+
+export interface ActionResult {
   success: boolean
   error: string | null
 }
@@ -82,15 +101,33 @@ export interface Announcement {
   expiresAt: string | null
   targetLocations: string[]
   excludedEmployeeIds: string[]
+  /** Name of the original publisher. Never overwritten by an admin edit. */
   author: string
   read: boolean
   updatedAt: string
   attachments: AnnouncementAttachment[]
+  previewUrl?: string | null
+  downloadUrl?: string | null
   coverImagePath: string | null
   coverImageAlt: string | null
   coverImageFile?: File | null
   coverImagePreviewUrl?: string | null
   poll?: AnnouncementPoll | null
+
+  // ---- Approval workflow (all optional so existing seed data still works) ----
+  authorId?: string | null
+  authorEmail?: string | null
+  submittedAt?: string | null
+  /** Admin who currently has the post open for editing. */
+  editingBy?: string | null
+  editingByEmail?: string | null
+  /** Admin who last changed the content of someone else's post. */
+  lastEditedBy?: string | null
+  lastEditedAt?: string | null
+  approvedBy?: string | null
+  approvedAt?: string | null
+  rejectedBy?: string | null
+  rejectionReason?: string | null
 }
 
 export type AnnouncementSeed = Omit<

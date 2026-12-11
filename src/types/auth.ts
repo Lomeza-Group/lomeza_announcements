@@ -12,10 +12,6 @@ export interface EmployeeProfile {
   roleLabel?: string
 }
 
-export interface DemoEmployee extends EmployeeProfile {
-  locationName: string
-  roleLabel: string
-}
 
 export interface AuthContextValue {
   user: User | null
@@ -29,9 +25,6 @@ export interface AuthContextValue {
   profileError: string | null
   mustChangePassword: boolean
   isPasswordRecovery: boolean
-  isDemoMode?: boolean
-  demoEmployees?: DemoEmployee[]
-  demoSignIn?: (employee: DemoEmployee) => void
   login: (email: string, password: string) => Promise<string | null>
   logout: () => Promise<string | null>
   changePassword: (newPassword: string) => Promise<string | null>

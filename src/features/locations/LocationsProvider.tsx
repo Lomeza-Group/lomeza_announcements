@@ -128,7 +128,7 @@ export function LocationsProvider({ children }: { children: ReactNode }) {
   )
 
   const createLocation = useCallback(
-    (input: LocationInput): LocationResult => {
+    async (input: LocationInput): Promise<LocationResult> => {
       const error = validateLocationInput(input)
 
       if (error) {
@@ -154,7 +154,7 @@ export function LocationsProvider({ children }: { children: ReactNode }) {
   )
 
   const updateLocation = useCallback(
-    (id: string, input: LocationInput): LocationResult => {
+    async (id: string, input: LocationInput): Promise<LocationResult> => {
       const error = validateLocationInput(input, id)
 
       if (error) {
@@ -196,7 +196,7 @@ export function LocationsProvider({ children }: { children: ReactNode }) {
   )
 
   const setLocationActive = useCallback(
-    (id: string, isActive: boolean): LocationResult => {
+    async (id: string, isActive: boolean): Promise<LocationResult> => {
       const location = locations.find((item) => item.id === id)
 
       if (!location) {

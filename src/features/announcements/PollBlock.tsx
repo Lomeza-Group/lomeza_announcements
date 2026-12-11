@@ -96,8 +96,8 @@ function PollBlockContent({
     )
   }
 
-  const handleVote = () => {
-    const result = castPollVote(announcement.id, selected)
+    const handleVote = async () => {
+    const result = await castPollVote(announcement.id, selected)
 
     if (!result.success) {
       setError(result.error)

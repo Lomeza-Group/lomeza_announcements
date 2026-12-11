@@ -22,7 +22,9 @@ export function hasAnyRole(
 export function canManageAnnouncements(employee: EmployeeProfile): boolean {
   return hasAnyRole(employee, ['publisher', 'admin'])
 }
-
+export function canApproveAnnouncements(employee: EmployeeProfile): boolean {
+  return hasRole(employee, 'admin')
+}
 export function canAccessAdministration(employee: EmployeeProfile): boolean {
   return hasRole(employee, 'admin')
 }

@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { X } from 'lucide-react'
@@ -11,7 +12,7 @@ import { collectDescendantIds } from '../locations/locationTypes'
 interface LocationFormProps {
   editingLocation?: LocationRecord | null
   locations: LocationRecord[]
-  onSubmit: (input: LocationInput) => LocationResult
+  onSubmit: (input: LocationInput) => Promise<LocationResult>
   onCancel: () => void
 }
 
@@ -31,6 +32,7 @@ export function LocationForm({
   )
   const [isActive, setIsActive] = useState(editingLocation?.is_active ?? true)
   const [error, setError] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   const editingId = editingLocation?.id
   const descendantIds = editingId
@@ -55,25 +57,38 @@ export function LocationForm({
     })
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    if (isSaving) {
+      return
+    }
+
     setError(null)
+    setIsSaving(true)
 
-    const result = onSubmit({
-      name,
-      code,
-      parent_id: parentId || null,
-      is_assignable: isAssignable,
-      is_active: isActive,
-    })
+    try {
+      const result = await onSubmit({
+        name,
+        code,
+        parent_id: parentId || null,
+        is_assignable: isAssignable,
+        is_active: isActive,
+      })
 
-    if (!result.success) {
-      setError(result.error)
+      if (!result.success) {
+        setError(result.error ?? 'Unable to save this location.')
+      }
+    } catch (submitError) {
+      console.error('[Lomeza locations] form submission failed', submitError)
+      setError('An unexpected error occurred. Please try again.')
+    } finally {
+      setIsSaving(false)
     }
   }
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div className="modal-overlay" onClick={isSaving ? undefined : onCancel}>
       <div
         className="modal-card modal-card-form"
         role="dialog"
@@ -90,6 +105,7 @@ export function LocationForm({
             className="modal-close"
             onClick={onCancel}
             aria-label="Close"
+            disabled={isSaving}
           >
             <X aria-hidden="true" />
           </button>
@@ -107,6 +123,8 @@ export function LocationForm({
                 setError(null)
               }}
               placeholder="Location name"
+              disabled={isSaving}
+              required
             />
           </div>
 
@@ -121,6 +139,8 @@ export function LocationForm({
                 setError(null)
               }}
               placeholder="e.g. HO"
+              disabled={isSaving}
+              required
             />
           </div>
 
@@ -134,6 +154,7 @@ export function LocationForm({
                 setParentId(event.target.value)
                 setError(null)
               }}
+              disabled={isSaving}
             >
               <option value="">No parent (top level)</option>
               {parentOptions.map((location) => (
@@ -150,6 +171,7 @@ export function LocationForm({
               type="checkbox"
               checked={isAssignable}
               onChange={(event) => setIsAssignable(event.target.checked)}
+              disabled={isSaving}
             />
             <span className="toggle-switch" aria-hidden="true" />
             <span className="toggle-copy">
@@ -165,6 +187,7 @@ export function LocationForm({
               type="checkbox"
               checked={isActive}
               onChange={(event) => setIsActive(event.target.checked)}
+              disabled={isSaving}
             />
             <span className="toggle-switch" aria-hidden="true" />
             <span className="toggle-copy">
@@ -183,10 +206,19 @@ export function LocationForm({
           )}
 
           <div className="editor-actions">
-            <button type="submit" className="btn btn-primary">
-              Save location
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isSaving}
+            >
+              {isSaving ? 'Saving...' : 'Save location'}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={onCancel}
+              disabled={isSaving}
+            >
               Cancel
             </button>
           </div>

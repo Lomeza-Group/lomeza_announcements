@@ -1,0 +1,8 @@
+
+> lomeza_announcements@0.0.0 build
+> tsc -b && vite build
+
+src/features/locations/SupabaseLocationsProvider.tsx(88,9): error TS6133: 'validateLocationInput' is declared but its value is never read.
+src/layouts/AppLayout.tsx(42,10): error TS2307: Cannot find module '../features/notifications/NotificationBell' or its corresponding type declarations.
+src/layouts/AppLayout.tsx(148,31): error TS2322: Type '{ onOpen: () => void; }' is not assignable to type 'IntrinsicAttributes'.
+  Property 'onOpen' does not exist on type 'IntrinsicAttributes'.

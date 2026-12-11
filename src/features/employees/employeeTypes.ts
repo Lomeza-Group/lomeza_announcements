@@ -4,7 +4,7 @@ export interface EmployeeRecord extends EmployeeProfile {
   created_at: string
   updated_at: string
 }
-
+src/features/announcements/types.ts
 export interface EmployeeInput {
   full_name: string
   employee_number: string | null

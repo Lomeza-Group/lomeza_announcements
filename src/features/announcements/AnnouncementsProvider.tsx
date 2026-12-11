@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { EmployeeProfile } from '../../types/auth'
+import { canApproveAnnouncements } from '../../utils/roles'
 import { isDemoModeEnabled } from '../demo/demoMode'
 import { useEmployees } from '../employees/employeesContext'
 import { useLocations } from '../locations/locationsContext'
+import { isAnnouncementAuthor } from './approval'
 import { AnnouncementsContext } from './announcementsContext'
 import type {
   AcknowledgementOverview,
@@ -22,6 +24,7 @@ import {
 import { isEmployeeExcluded, isExpired } from './targeting'
 import type {
   AcknowledgeResult,
+  ActionResult,
   Announcement,
   AnnouncementAcknowledgement,
   AnnouncementAttachment,
@@ -34,17 +37,25 @@ function generateId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+const OK: ActionResult = { success: true, error: null }
+
+function fail(error: string): ActionResult {
+  return { success: false, error }
+}
+
 interface AnnouncementsProviderProps {
   employee: EmployeeProfile
   children: ReactNode
 }
 
+/** In-memory provider used in demo mode. Real mode uses SupabaseAnnouncementsProvider. */
 export function AnnouncementsProvider({
   employee,
   children,
 }: AnnouncementsProviderProps) {
   const { getEmployeeById } = useEmployees()
   const { isEmployeeTargeted } = useLocations()
+  const canApprove = canApproveAnnouncements(employee)
 
   const [announcements, setAnnouncements] = useState<Announcement[]>(() =>
     isDemoModeEnabled
@@ -72,11 +83,27 @@ export function AnnouncementsProvider({
     (
       draft: AnnouncementDraft,
       author: string,
-      status: AnnouncementStatus = 'draft',
+      requestedStatus: AnnouncementStatus = 'draft',
       attachments: AnnouncementAttachment[] = [],
     ) => {
       const now = new Date().toISOString()
       const id = generateId('ann')
+
+      // Only an admin can create something that is already published.
+      // Publishers may start a draft or submit straight for approval.
+      let status: AnnouncementStatus = requestedStatus
+
+      if (status === 'published' && !canApprove) {
+        status = 'draft'
+      }
+
+      if (
+        status !== 'draft' &&
+        status !== 'published' &&
+        status !== 'pending_approval'
+      ) {
+        status = 'draft'
+      }
 
       const pollValidation = draft.poll
         ? validatePollDraft(draft.poll)
@@ -93,6 +120,11 @@ export function AnnouncementsProvider({
         publishedAt: status === 'published' ? now : null,
         expiresAt: null,
         author,
+        authorId: employee.id,
+        authorEmail: employee.company_email,
+        submittedAt: status === 'pending_approval' ? now : null,
+        approvedBy: status === 'published' ? employee.full_name : null,
+        approvedAt: status === 'published' ? now : null,
         read: true,
         updatedAt: now,
         attachments: attachments.map((attachment) => ({
@@ -109,7 +141,7 @@ export function AnnouncementsProvider({
       setAnnouncements((current) => [announcement, ...current])
       return id
     },
-    [],
+    [canApprove, employee],
   )
 
   const updateAnnouncement = useCallback(
@@ -123,7 +155,32 @@ export function AnnouncementsProvider({
       const currentAnnouncement = announcements.find(
         (announcement) => announcement.id === id,
       )
-      let nextAttachments = currentAnnouncement?.attachments
+
+      if (!currentAnnouncement) {
+        return
+      }
+
+      // Publishers can only change their own drafts and rejected posts.
+      // Once a post is pending, under review, or live, only an admin may edit.
+      if (!canApprove) {
+        const ownsIt = isAnnouncementAuthor(currentAnnouncement, employee)
+        const editable =
+          currentAnnouncement.status === 'draft' ||
+          currentAnnouncement.status === 'rejected'
+
+        if (!ownsIt || !editable) {
+          return
+        }
+      }
+
+      // Publishers can never set a post to published, even by calling this directly.
+      let requestedStatus = status
+
+      if (requestedStatus === 'published' && !canApprove) {
+        requestedStatus = undefined
+      }
+
+      let nextAttachments = currentAnnouncement.attachments
 
       if (attachments) {
         nextAttachments = attachments.map((attachment) => ({
@@ -131,23 +188,18 @@ export function AnnouncementsProvider({
           announcementId: id,
         }))
 
-        if (currentAnnouncement) {
-          const keptIds = new Set(
-            nextAttachments.map((attachment) => attachment.id),
-          )
+        const keptIds = new Set(
+          nextAttachments.map((attachment) => attachment.id),
+        )
 
-          for (const previous of currentAnnouncement.attachments) {
-            if (!keptIds.has(previous.id) && previous.previewUrl) {
-              URL.revokeObjectURL(previous.previewUrl)
-            }
+        for (const previous of currentAnnouncement.attachments) {
+          if (!keptIds.has(previous.id) && previous.previewUrl) {
+            URL.revokeObjectURL(previous.previewUrl)
           }
         }
       }
 
-      if (
-        currentAnnouncement &&
-        draft.coverImagePreviewUrl !== undefined
-      ) {
+      if (draft.coverImagePreviewUrl !== undefined) {
         const nextCoverPreview = draft.coverImagePreviewUrl ?? null
 
         if (
@@ -158,7 +210,7 @@ export function AnnouncementsProvider({
         }
       }
 
-      const currentPoll = currentAnnouncement?.poll ?? null
+      const currentPoll = currentAnnouncement.poll ?? null
       let nextPoll = currentPoll
 
       if (draft.poll === null) {
@@ -179,13 +231,20 @@ export function AnnouncementsProvider({
         }
       }
 
+      // An admin changing someone else's post is recorded as "edited by".
+      const adminEditedSomeoneElse =
+        canApprove && !isAnnouncementAuthor(currentAnnouncement, employee)
+
       setAnnouncements((current) =>
         current.map((announcement) => {
           if (announcement.id !== id) {
             return announcement
           }
 
-          const nextStatus = status ?? announcement.status
+          const nextStatus = requestedStatus ?? announcement.status
+          const isNewSubmission =
+            nextStatus === 'pending_approval' &&
+            announcement.status !== 'pending_approval'
 
           return {
             ...announcement,
@@ -195,8 +254,19 @@ export function AnnouncementsProvider({
               nextStatus === 'published'
                 ? (announcement.publishedAt ?? now)
                 : announcement.publishedAt,
+            submittedAt: isNewSubmission ? now : announcement.submittedAt,
+            rejectionReason: isNewSubmission
+              ? null
+              : announcement.rejectionReason,
+            rejectedBy: isNewSubmission ? null : announcement.rejectedBy,
+            lastEditedBy: adminEditedSomeoneElse
+              ? employee.full_name
+              : announcement.lastEditedBy,
+            lastEditedAt: adminEditedSomeoneElse
+              ? now
+              : announcement.lastEditedAt,
             updatedAt: now,
-            attachments: nextAttachments ?? announcement.attachments,
+            attachments: nextAttachments,
             coverImagePath:
               draft.coverImagePath !== undefined
                 ? draft.coverImagePath
@@ -218,7 +288,7 @@ export function AnnouncementsProvider({
         }),
       )
     },
-    [announcements],
+    [announcements, canApprove, employee],
   )
 
   const announcementsRef = useRef(announcements)
@@ -349,29 +419,39 @@ export function AnnouncementsProvider({
     ],
   )
 
-  const publishAnnouncement = useCallback((id: string) => {
-    const now = new Date().toISOString()
+  // Direct publish is for admins only (drafts). Everyone else goes through approval.
+  const publishAnnouncement = useCallback(
+    (id: string) => {
+      if (!canApprove) {
+        return
+      }
 
-    setAnnouncements((current) =>
-      current.map((announcement) =>
-        announcement.id === id && announcement.status !== 'archived'
-          ? {
-              ...announcement,
-              status: 'published',
-              publishedAt: announcement.publishedAt ?? now,
-              updatedAt: now,
-            }
-          : announcement,
-      ),
-    )
-  }, [])
+      const now = new Date().toISOString()
+
+      setAnnouncements((current) =>
+        current.map((announcement) =>
+          announcement.id === id && announcement.status === 'draft'
+            ? {
+                ...announcement,
+                status: 'published',
+                publishedAt: announcement.publishedAt ?? now,
+                approvedBy: employee.full_name,
+                approvedAt: now,
+                updatedAt: now,
+              }
+            : announcement,
+        ),
+      )
+    },
+    [canApprove, employee],
+  )
 
   const archiveAnnouncement = useCallback((id: string) => {
     const now = new Date().toISOString()
 
     setAnnouncements((current) =>
       current.map((announcement) =>
-        announcement.id === id
+        announcement.id === id && announcement.status === 'published'
           ? { ...announcement, status: 'archived', updatedAt: now }
           : announcement,
       ),
@@ -388,12 +468,192 @@ export function AnnouncementsProvider({
               ...announcement,
               status: 'draft',
               publishedAt: null,
+              approvedBy: null,
+              approvedAt: null,
               updatedAt: now,
             }
           : announcement,
       ),
     )
   }, [])
+
+  // ---------------- Approval workflow ----------------
+
+  const submitForApproval = useCallback(
+    (id: string): ActionResult => {
+      const announcement = announcements.find((item) => item.id === id)
+
+      if (!announcement) {
+        return fail('Announcement not found.')
+      }
+
+      if (!isAnnouncementAuthor(announcement, employee) && !canApprove) {
+        return fail('Only the publisher can send this announcement for approval.')
+      }
+
+      if (announcement.status !== 'draft' && announcement.status !== 'rejected') {
+        return fail('Only drafts or rejected announcements can be sent for approval.')
+      }
+
+      if (announcement.targetLocations.length === 0) {
+        return fail('Select a target audience before sending for approval.')
+      }
+
+      const now = new Date().toISOString()
+
+      setAnnouncements((current) =>
+        current.map((item) =>
+          item.id === id &&
+          (item.status === 'draft' || item.status === 'rejected')
+            ? {
+                ...item,
+                status: 'pending_approval',
+                submittedAt: now,
+                rejectionReason: null,
+                rejectedBy: null,
+                updatedAt: now,
+              }
+            : item,
+        ),
+      )
+
+      return OK
+    },
+    [announcements, canApprove, employee],
+  )
+
+  const withdrawSubmission = useCallback(
+    (id: string): ActionResult => {
+      const announcement = announcements.find((item) => item.id === id)
+
+      if (!announcement) {
+        return fail('Announcement not found.')
+      }
+
+      if (!isAnnouncementAuthor(announcement, employee)) {
+        return fail('Only the publisher can withdraw this announcement.')
+      }
+
+      if (announcement.status === 'editing') {
+        return fail('An admin is already editing this announcement, so it can no longer be withdrawn.')
+      }
+
+      if (announcement.status !== 'pending_approval') {
+        return fail('Only announcements pending approval can be withdrawn.')
+      }
+
+      const now = new Date().toISOString()
+
+      setAnnouncements((current) =>
+        current.map((item) =>
+          item.id === id && item.status === 'pending_approval'
+            ? { ...item, status: 'draft', submittedAt: null, updatedAt: now }
+            : item,
+        ),
+      )
+
+      return OK
+    },
+    [announcements, employee],
+  )
+
+  const startEditing = useCallback(
+    (id: string): ActionResult => {
+      if (!canApprove) {
+        return fail('Only an admin can edit a submitted announcement.')
+      }
+
+      const now = new Date().toISOString()
+
+      setAnnouncements((current) =>
+        current.map((item) =>
+          item.id === id && item.status === 'pending_approval'
+            ? {
+                ...item,
+                status: 'editing',
+                editingBy: employee.full_name,
+                editingByEmail: employee.company_email,
+                updatedAt: now,
+              }
+            : item,
+        ),
+      )
+
+      return OK
+    },
+    [canApprove, employee],
+  )
+
+  const approveAnnouncement = useCallback(
+    (id: string): ActionResult => {
+      if (!canApprove) {
+        return fail('Only an admin can approve announcements.')
+      }
+
+      const now = new Date().toISOString()
+
+      setAnnouncements((current) =>
+        current.map((item) =>
+          item.id === id &&
+          (item.status === 'pending_approval' || item.status === 'editing')
+            ? {
+                ...item,
+                status: 'published',
+                publishedAt: item.publishedAt ?? now,
+                approvedBy: employee.full_name,
+                approvedAt: now,
+                editingBy: null,
+                editingByEmail: null,
+                rejectionReason: null,
+                rejectedBy: null,
+                updatedAt: now,
+              }
+            : item,
+        ),
+      )
+
+      return OK
+    },
+    [canApprove, employee],
+  )
+
+  const rejectAnnouncement = useCallback(
+    (id: string, reason: string): ActionResult => {
+      if (!canApprove) {
+        return fail('Only an admin can reject announcements.')
+      }
+
+      const trimmed = reason.trim()
+
+      if (!trimmed) {
+        return fail('Enter a reason so the publisher knows what to change.')
+      }
+
+      const now = new Date().toISOString()
+
+      setAnnouncements((current) =>
+        current.map((item) =>
+          item.id === id &&
+          (item.status === 'pending_approval' || item.status === 'editing')
+            ? {
+                ...item,
+                status: 'rejected',
+                rejectedBy: employee.full_name,
+                rejectionReason: trimmed,
+                editingBy: null,
+                editingByEmail: null,
+                updatedAt: now,
+              }
+            : item,
+        ),
+      )
+
+      return OK
+    },
+    [canApprove, employee],
+  )
+
+  // ---------------- Acknowledgements ----------------
 
   const acknowledgeAnnouncement = useCallback(
     (announcementId: string): AcknowledgeResult => {
@@ -574,6 +834,11 @@ export function AnnouncementsProvider({
       publishAnnouncement,
       archiveAnnouncement,
       returnToDraft,
+      submitForApproval,
+      withdrawSubmission,
+      startEditing,
+      approveAnnouncement,
+      rejectAnnouncement,
       acknowledgeAnnouncement,
       hasAcknowledged,
       getAcknowledgementCount,
@@ -590,6 +855,11 @@ export function AnnouncementsProvider({
       publishAnnouncement,
       archiveAnnouncement,
       returnToDraft,
+      submitForApproval,
+      withdrawSubmission,
+      startEditing,
+      approveAnnouncement,
+      rejectAnnouncement,
       acknowledgeAnnouncement,
       hasAcknowledged,
       getAcknowledgementCount,

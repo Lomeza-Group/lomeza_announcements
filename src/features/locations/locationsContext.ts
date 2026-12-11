@@ -1,3 +1,4 @@
+
 import { createContext, useContext } from 'react'
 import type {
   LocationDeactivationCheck,
@@ -8,9 +9,15 @@ import type {
 
 export interface LocationsContextValue {
   locations: LocationRecord[]
-  createLocation: (input: LocationInput) => LocationResult
-  updateLocation: (id: string, input: LocationInput) => LocationResult
-  setLocationActive: (id: string, isActive: boolean) => LocationResult
+  createLocation: (input: LocationInput) => Promise<LocationResult>
+  updateLocation: (
+    id: string,
+    input: LocationInput,
+  ) => Promise<LocationResult>
+  setLocationActive: (
+    id: string,
+    isActive: boolean,
+  ) => Promise<LocationResult>
   getLocationById: (id: string) => LocationRecord | undefined
   getLocationName: (id: string | null | undefined) => string | undefined
   getChildren: (id: string) => LocationRecord[]

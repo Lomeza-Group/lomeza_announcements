@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import {
@@ -33,16 +34,45 @@ export function AnnouncementCard({
   const { getAudienceLabel } = useLocations()
   const [isExpanded, setIsExpanded] = useState(false)
   const [ackError, setAckError] = useState<string | null>(null)
+  const [isAcknowledging, setIsAcknowledging] = useState(false)
 
   const isPublished = announcement.status === 'published'
   const requiresAcknowledgement =
     isPublished && announcement.acknowledgementEnabled
+
   const ackRecord = getAcknowledgements(announcement.id).find(
     (item) => item.employee_id === employee.id,
   )
+
   const acknowledged = requiresAcknowledgement && Boolean(ackRecord)
   const hasCover = Boolean(announcement.coverImagePreviewUrl)
   const panelId = `announcement-panel-${announcement.id}`
+
+  const recordAcknowledgement = async () => {
+    if (isAcknowledging) {
+      return
+    }
+
+    setIsAcknowledging(true)
+
+    try {
+      const result = await acknowledgeAnnouncement(announcement.id)
+
+      if (!result.success) {
+        setAckError(result.error ?? 'Could not record that you opened this announcement.')
+      } else {
+        setAckError(null)
+      }
+    } catch (error) {
+      setAckError(
+        error instanceof Error
+          ? error.message
+          : 'Could not record that you opened this announcement. Please try again.',
+      )
+    } finally {
+      setIsAcknowledging(false)
+    }
+  }
 
   const openAnnouncement = () => {
     setIsExpanded(true)
@@ -51,13 +81,7 @@ export function AnnouncementCard({
       return
     }
 
-    const result = acknowledgeAnnouncement(announcement.id)
-
-    if (!result.success) {
-      setAckError(result.error)
-    } else {
-      setAckError(null)
-    }
+    void recordAcknowledgement()
   }
 
   const toggleExpanded = () => {
@@ -95,13 +119,7 @@ export function AnnouncementCard({
   }
 
   const retryAcknowledgement = () => {
-    const result = acknowledgeAnnouncement(announcement.id)
-
-    if (result.success) {
-      setAckError(null)
-    } else {
-      setAckError(result.error)
-    }
+    void recordAcknowledgement()
   }
 
   return (
@@ -180,8 +198,9 @@ export function AnnouncementCard({
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={retryAcknowledgement}
+                disabled={isAcknowledging}
               >
-                Retry
+                {isAcknowledging ? 'Retrying...' : 'Retry'}
               </button>
             </div>
           )}

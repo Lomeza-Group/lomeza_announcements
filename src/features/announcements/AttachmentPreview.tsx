@@ -117,8 +117,8 @@ export function AttachmentPreview({
         <div className="attachment-documents">
           {documents.map((attachment) => {
             const pdf = isPdfFile(attachment.fileName, attachment.fileType)
-            const canDownload = Boolean(
-              attachment.file || attachment.previewUrl,
+                        const canDownload = Boolean(
+              attachment.file || attachment.previewUrl || attachment.downloadUrl,
             )
             const canPreviewPdf = pdf && canDownload
 
